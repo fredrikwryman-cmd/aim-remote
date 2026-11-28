@@ -9,10 +9,10 @@ import GoogleCast
 /// hand eftersom `disableDiscoveryAutostart` är satt, och alla anrop sker på
 /// huvudtråden ("All SDK methods must be called from the main thread").
 ///
-/// Lyssnarna är skrivna med `@objc` och hela selektorn ur SDK:ts headerfiler.
-/// Protokollen är Objective-C-protokoll med valfria metoder och hittas på
-/// selektor, så den formen kan inte glida isär från SDK:t när Swifts
-/// namnöversättning ändras.
+/// Lyssnarmetoderna bär de Swift-namn kompilatorn kräver för Googles
+/// Objective-C-protokoll. Namnen är hämtade ur Swift 6-felmeddelandena från
+/// bygget mot 4.8.6, inte gissade: en `@objc`-selektor räcker inte, Swift
+/// kräver att även Swift-namnet matchar det valfria kravet.
 @MainActor
 final class GoogleCastEngine: NSObject, CastEngine {
     weak var delegate: CastEngineDelegate?
@@ -222,8 +222,7 @@ final class GoogleCastEngine: NSObject, CastEngine {
 // MARK: - Upptäckt tillbaka från SDK:t
 
 extension GoogleCastEngine: GCKDiscoveryManagerListener {
-    @objc(didUpdateDeviceList)
-    func discoveryDidUpdateDeviceList() {
+    func didUpdateDeviceList() {
         publishDevices()
     }
 }
@@ -231,31 +230,25 @@ extension GoogleCastEngine: GCKDiscoveryManagerListener {
 // MARK: - Sessionens livscykel
 
 extension GoogleCastEngine: GCKSessionManagerListener {
-    @objc(sessionManager:didStartSession:)
-    func sessionDidStart(_ manager: GCKSessionManager, session: GCKSession) {
+    func sessionManager(_ manager: GCKSessionManager, didStart session: GCKSession) {
         attach(session, state: .connected)
     }
 
-    @objc(sessionManager:didResumeSession:)
-    func sessionDidResume(_ manager: GCKSessionManager, session: GCKSession) {
+    func sessionManager(_ manager: GCKSessionManager, didResumeSession session: GCKSession) {
         attach(session, state: .connected)
     }
 
-    @objc(sessionManager:didFailToStartSession:withError:)
-    func sessionDidFailToStart(_ manager: GCKSessionManager,
-                               session: GCKSession,
-                               error: Error) {
+    func sessionManager(_ manager: GCKSessionManager,
+                        didFailToStart session: GCKSession,
+                        withError error: any Error) {
         detach()
-        delegate?.castEngine(self,
-                             didChangeConnection: .failed,
-                             device: nil)
+        delegate?.castEngine(self, didChangeConnection: .failed, device: nil)
         delegate?.castEngine(self, didFail: Self.describe(error))
     }
 
-    @objc(sessionManager:didEndSession:withError:)
-    func sessionDidEnd(_ manager: GCKSessionManager,
-                       session: GCKSession,
-                       error: Error?) {
+    func sessionManager(_ manager: GCKSessionManager,
+                        didEnd session: GCKSession,
+                        withError error: (any Error)?) {
         detach()
         if let error {
             delegate?.castEngine(self, didFail: Self.describe(error))
@@ -263,18 +256,16 @@ extension GoogleCastEngine: GCKSessionManagerListener {
         delegate?.castEngine(self, didChangeConnection: .idle, device: nil)
     }
 
-    @objc(sessionManager:didSuspendSession:withReason:)
-    func sessionDidSuspend(_ manager: GCKSessionManager,
-                           session: GCKSession,
-                           reason: GCKConnectionSuspendReason) {
+    func sessionManager(_ manager: GCKSessionManager,
+                        didSuspend session: GCKSession,
+                        with reason: GCKConnectionSuspendReason) {
         delegate?.castEngine(self, didLog: "Sessionen vilar, skäl \(reason.rawValue).", code: nil)
     }
 
-    @objc(sessionManager:session:didReceiveDeviceVolume:muted:)
-    func sessionDidReceiveVolume(_ manager: GCKSessionManager,
-                                 session: GCKSession,
-                                 volume: Float,
-                                 muted: Bool) {
+    func sessionManager(_ manager: GCKSessionManager,
+                        session: GCKSession,
+                        didReceiveDeviceVolume volume: Float,
+                        muted: Bool) {
         guard let client = mediaClient else { return }
         publishPlayback(client.mediaStatus, from: client)
     }
@@ -283,24 +274,21 @@ extension GoogleCastEngine: GCKSessionManagerListener {
 // MARK: - Uppspelningsstatus
 
 extension GoogleCastEngine: GCKRemoteMediaClientListener {
-    @objc(remoteMediaClient:didUpdateMediaStatus:)
-    func mediaClientDidUpdate(_ client: GCKRemoteMediaClient, status: GCKMediaStatus?) {
-        publishPlayback(status, from: client)
+    func remoteMediaClient(_ client: GCKRemoteMediaClient, didUpdate mediaStatus: GCKMediaStatus?) {
+        publishPlayback(mediaStatus, from: client)
     }
 }
 
 // MARK: - Begäranden
 
 extension GoogleCastEngine: GCKRequestDelegate {
-    @objc(request:didFailWithError:)
-    func requestDidFail(_ request: GCKRequest, error: GCKError) {
+    func request(_ request: GCKRequest, didFailWithError error: GCKError) {
         delegate?.castEngine(self, didFail: Self.describe(error))
     }
 
-    @objc(request:didAbortWithReason:)
-    func requestDidAbort(_ request: GCKRequest, reason: GCKRequestAbortReason) {
+    func request(_ request: GCKRequest, didAbortWith abortReason: GCKRequestAbortReason) {
         delegate?.castEngine(self,
-                             didLog: "Begäran \(request.requestID) avbröts, skäl \(reason.rawValue).",
+                             didLog: "Begäran \(request.requestID) avbröts, skäl \(abortReason.rawValue).",
                              code: nil)
     }
 }
