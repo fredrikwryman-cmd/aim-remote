@@ -63,7 +63,11 @@ jobs:
 
   # V2-testvarianten och bevisen for att Google Cast ar isolerat. Eget jobb,
   # sa att det stabila flodet ovan ar oforandrat och de tva kor samtidigt.
+  #
+  # Hoppas over pa main: V2 ar en testvariant som lever pa utvecklingsgrenen,
+  # och main-flodet ska se ut precis som fore Cast-arbetet.
   variants:
+    if: github.ref != 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 50
     steps:

@@ -134,6 +134,13 @@ jobs:
       - name: Verify entitlements for the chosen variant
         run: python3 "$GITHUB_WORKSPACE/scripts/check_variant.py" --entitlements "$TR_VARIANT_CHOICE"
 
+      # Bara lasning. Visar vilka App ID:n som fanns innan arkiveringen, sa
+      # att det gar att se om automatisk signering skapade V2:s eller om de
+      # redan fanns. Far aldrig falla korningen.
+      - name: List App IDs before archiving
+        continue-on-error: true
+        run: python3 "$GITHUB_WORKSPACE/scripts/asc_list_identifiers.py" "App ID:n FORE arkivering"
+
       - name: Archive
         run: |
           set -o pipefail
@@ -151,6 +158,11 @@ jobs:
             CODE_SIGN_STYLE=Automatic \
             DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }}
+
+      - name: List App IDs after archiving
+        if: always()
+        continue-on-error: true
+        run: python3 "$GITHUB_WORKSPACE/scripts/asc_list_identifiers.py" "App ID:n EFTER arkivering"
 
       - name: Export ad hoc IPA
         run: |
@@ -202,11 +214,24 @@ jobs:
             echo "Tillagg: $EXT"
             python3 "$GITHUB_WORKSPACE/scripts/check_adhoc_build.py" "$EXT" "$DEVICE_UDID"
             codesign -dv --verbose=2 "$EXT" 2>&1 | sed -n "1,8p"
+            echo "Entitlements i tillagget:"
+            codesign -d --entitlements :- "$EXT" 2>/dev/null || true
           done
           if [ "$FOUND" = "0" ]; then
             echo "Hittade inget widget-tillagg i IPA:n." >&2
             exit 1
           fi
+
+      # Avtryck som gar att jamfora mot den nedladdade filen.
+      - name: IPA fingerprint
+        run: |
+          IPA=$(ls build/adhoc/*.ipa | head -1)
+          echo "variant:  $TR_VARIANT_CHOICE"
+          echo "commit:   ${{ github.sha }}"
+          echo "korning:  ${{ github.run_id }}"
+          echo "fil:      $(basename "$IPA")"
+          echo "storlek:  $(stat -f%z "$IPA") byte"
+          echo "sha256:   $(shasum -a 256 "$IPA" | cut -d' ' -f1)"
 
       - name: Upload IPA
         if: always()
