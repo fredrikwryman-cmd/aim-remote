@@ -8,6 +8,11 @@ on:
         required: false
         default: 99CF8F6HH4
         type: string
+      cast_testview:
+        description: Ta med den tekniska Cast-testvyn (CAST_TESTVIEW)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -105,6 +110,15 @@ jobs:
       - name: Archive
         run: |
           set -o pipefail
+          # Standard ar av: Ad Hoc-bygget ser ut som butiksbygget. Slas
+          # kryssrutan pa tas den tekniska Cast-testvyn med.
+          if [ "${{ inputs.cast_testview }}" = "true" ]; then
+            CAST_CONDITIONS='$(inherited) CAST_TESTVIEW'
+            echo "CAST_TESTVIEW: pa"
+          else
+            CAST_CONDITIONS='$(inherited)'
+            echo "CAST_TESTVIEW: av"
+          fi
           xcodebuild archive \
             -project AiMRemote.xcodeproj \
             -scheme AiMRemote \
@@ -117,7 +131,8 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             CODE_SIGN_STYLE=Automatic \
             DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }}
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="$CAST_CONDITIONS"
 
       - name: Export ad hoc IPA
         run: |

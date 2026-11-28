@@ -9,6 +9,12 @@ struct AiMRemoteApp: App {
     @AppStorage("tr.remote.theme") private var appearanceRaw = AppearanceMode.standard.rawValue
     @AppStorage("tr.remote.onboarded") private var onboarded = false
     @Environment(\.scenePhase) private var scenePhase
+    #if CAST_TESTVIEW
+    // Cast-prototypen: egen delegat, egen tjänst, ingen koppling till
+    // TVConnection. Finns bara när CAST_TESTVIEW är kompilerad in.
+    @UIApplicationDelegateAdaptor(CastAppDelegate.self) private var castDelegate
+    @State private var castTestViewOpen = false
+    #endif
 
     init() {
         // Startargument flyttas till appens egen domän, annars kan temat
@@ -32,6 +38,27 @@ struct AiMRemoteApp: App {
                     .transition(.opacity)
                     .zIndex(1)
                 }
+                #if CAST_TESTVIEW
+                if CastTestEntry.visible() {
+                    VStack {
+                        HStack {
+                            Button("CAST") { castTestViewOpen = true }
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .padding(6)
+                                .background(.red)
+                                .foregroundStyle(.white)
+                            Spacer()
+                        }
+                        Spacer()
+                    }
+                    .padding(.leading, 8)
+                    .zIndex(2)
+                }
+                if castTestViewOpen {
+                    CastTestView(service: castDelegate.cast) { castTestViewOpen = false }
+                        .zIndex(3)
+                }
+                #endif
             }
             .task {
                 // Återanslutningen startar direkt, oavsett startskärmen.
