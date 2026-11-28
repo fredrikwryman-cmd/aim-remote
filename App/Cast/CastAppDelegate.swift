@@ -21,8 +21,10 @@ final class CastAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 /// Om den tekniska ingången till testvyn ska visas. Den göms när appen körs
-/// av UI-testerna, som startar den med `-tr.remote.onboarded`: annars skulle
-/// knappen hamna i butiksbilderna och i skärmtesterna.
+/// av UI-tester, som startar den med `-tr.remote.onboarded`, så att knappen
+/// aldrig hamnar i en skärmbild. De befintliga UI-testerna kör mot det
+/// stabila målet, som inte har knappen alls; vakten står kvar för den dag
+/// V2 får egna skärmtester.
 enum CastTestEntry {
     static func visible(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
         !arguments.contains("-tr.remote.onboarded")

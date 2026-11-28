@@ -3,8 +3,9 @@ import SwiftUI
 
 /// Teknisk testvy för Google Cast. Opolerad med avsikt: den finns för att
 /// mäta om SDK:t fungerar, inte för att visas för någon kund. Den kompileras
-/// bara in när CAST_TESTVIEW är satt, alltså i Debug och i ett Ad Hoc-bygge
-/// som uttryckligen slår på flaggan. Butiksbygget innehåller den inte.
+/// bara in när CAST_TESTVIEW är satt, alltså i målet AiMRemoteV2 och ingen
+/// annanstans. Det stabila målet kompilerar inte ens den här mappen, så
+/// butiksbygget kan inte innehålla vyn.
 ///
 /// Inget innehållsskydd kringgås här: vyn spelar två öppna testadresser och
 /// kan inte mata in några andra.
