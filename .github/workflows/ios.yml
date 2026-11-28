@@ -7,11 +7,12 @@ on:
 permissions:
   contents: read
 jobs:
+  # Det stabila flodet. Samma steg och samma tak som fore Cast-arbetet: alla
+  # Cast- och V2-kontroller ligger i jobbet nedan och kor parallellt, sa det
+  # har jobbet tar inte langre tid an det gjorde pa main tidigare.
   build:
     runs-on: macos-26
-    # Flodet gor nu tva Release-byggen och tva testkorningar utover
-    # paketupplosningen, sa taket ar hojt.
-    timeout-minutes: 55
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -28,15 +29,6 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Resolve Swift packages
-        run: |
-          xcodebuild -resolvePackageDependencies -project AiMRemote.xcodeproj
-          echo "Upplosta paket:"
-          xcodebuild -project AiMRemote.xcodeproj -showBuildSettings -target AiMRemote \
-            >/dev/null 2>&1 || true
-          if [ -f AiMRemote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved ]; then
-            cat AiMRemote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-          fi
       - name: Select iPhone simulator
         run: python3 scripts/select_simulator.py >> "$GITHUB_ENV"
       - name: App and UI tests
@@ -45,15 +37,6 @@ jobs:
           xcodebuild test -project AiMRemote.xcodeproj -scheme AiMRemote \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -resultBundlePath build/AiMRemote-tests.xcresult \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
-      - name: Cast tests
-        run: |
-          # Simulerade Cast-tester med testdubbel. Ingen Chromecast ar
-          # inblandad: de provar CastService, inte Google Cast.
-          xcodebuild test -project AiMRemote.xcodeproj -scheme AiMRemote \
-            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
-            -only-testing:AiMRemoteTests/CastServiceTests \
-            -resultBundlePath build/AiMRemote-cast-tests.xcresult \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
       - name: Build unsigned iPhone app
         run: |
@@ -64,28 +47,6 @@ jobs:
           ditto build/DerivedData/Build/Products/Release-iphoneos/AiMRemote.app build/Package/Payload/AiMRemote.app
           cd build/Package
           zip -qr ../AiM-Remote-unsigned.ipa Payload
-      - name: Release build has no Cast test view
-        run: |
-          BIN=build/DerivedData/Build/Products/Release-iphoneos/AiMRemote.app/AiMRemote
-          test -f "$BIN"
-          if strings -a "$BIN" | grep -q "CAST-TESTVIEW-INBYGGD"; then
-            echo "Release-bygget innehaller testvyn. CAST_TESTVIEW laker." >&2
-            exit 1
-          fi
-          echo "Release: ingen testvy i binaren."
-      - name: Build with CAST_TESTVIEW on
-        run: |
-          xcodebuild build -project AiMRemote.xcodeproj -scheme AiMRemote \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedDataCast CODE_SIGNING_ALLOWED=NO \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) CAST_TESTVIEW'
-          BIN=build/DerivedDataCast/Build/Products/Release-iphoneos/AiMRemote.app/AiMRemote
-          test -f "$BIN"
-          if ! strings -a "$BIN" | grep -q "CAST-TESTVIEW-INBYGGD"; then
-            echo "Flaggan var pa men testvyn finns inte i binaren." >&2
-            exit 1
-          fi
-          echo "Flaggan pa: testvyn finns i binaren."
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
@@ -99,10 +60,78 @@ jobs:
           name: AiM-Remote-test-results
           path: build/AiMRemote-tests.xcresult
           if-no-files-found: ignore
-      - name: Upload Cast test results
+
+  # V2-testvarianten och bevisen for att Google Cast ar isolerat. Eget jobb,
+  # sa att det stabila flodet ovan ar oforandrat och de tva kor samtidigt.
+  variants:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          APP=$(python3 scripts/select_xcode.py)
+          sudo xcode-select -s "$APP/Contents/Developer"
+          echo "DEVELOPER_DIR=$APP/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # Vilka entitlements malen faktiskt pekar pa enligt det genererade
+      # projektet, plus filernas innehall.
+      - name: Entitlements and build settings per variant
+        run: |
+          for TARGET in AiMRemote TechRabbitWidget AiMRemoteV2 TechRabbitWidgetV2; do
+            echo "--- $TARGET"
+            xcodebuild -project AiMRemote.xcodeproj -target "$TARGET" \
+              -configuration Release -showBuildSettings 2>/dev/null \
+              | grep -E "^ +(PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_ENTITLEMENTS|TR_VARIANT|SWIFT_ACTIVE_COMPILATION_CONDITIONS|SWIFT_OPTIMIZATION_LEVEL|INFOPLIST_FILE) =" \
+              || true
+          done
+          python3 scripts/check_variant.py --entitlements stabil
+          python3 scripts/check_variant.py --entitlements v2
+
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -resolvePackageDependencies -project AiMRemote.xcodeproj
+          RESOLVED=AiMRemote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          if [ -f "$RESOLVED" ]; then cat "$RESOLVED"; fi
+
+      - name: Select iPhone simulator
+        run: python3 scripts/select_simulator.py >> "$GITHUB_ENV"
+
+      # Cast-testerna och V2:ens varianttester. Simulerade: ingen Chromecast
+      # ar inblandad, de provar CastService och konfigurationen.
+      - name: V2 and Cast tests
+        run: |
+          echo "Simulator: $SIMULATOR_NAME"
+          xcodebuild test -project AiMRemote.xcodeproj -scheme AiMRemoteV2 \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -resultBundlePath build/AiMRemoteV2-tests.xcresult \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+
+      - name: Build stable app and prove Cast is absent
+        run: |
+          xcodebuild build -project AiMRemote.xcodeproj -scheme AiMRemote \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/StableDD CODE_SIGNING_ALLOWED=NO
+          python3 scripts/check_variant.py \
+            build/StableDD/Build/Products/Release-iphoneos/AiMRemote.app stabil
+
+      - name: Build V2 app and prove Cast is present
+        run: |
+          xcodebuild build -project AiMRemote.xcodeproj -scheme AiMRemoteV2 \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/V2DD CODE_SIGNING_ALLOWED=NO
+          python3 scripts/check_variant.py \
+            build/V2DD/Build/Products/Release-iphoneos/AiMRemoteV2.app v2
+
+      - name: Upload V2 test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AiM-Remote-cast-test-results
-          path: build/AiMRemote-cast-tests.xcresult
+          name: AiM-Remote-v2-test-results
+          path: build/AiMRemoteV2-tests.xcresult
           if-no-files-found: ignore

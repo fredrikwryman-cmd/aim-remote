@@ -1,12 +1,99 @@
 import Foundation
 import Security
 
+/// Lagringsgrupperna för en byggvariant. Den stabila appen och V2 har egna
+/// grupper och får aldrig se varandras.
+///
+/// Värdena är inte fritt konfigurerbara. Varianten väljs per bygge, genom
+/// `TR_VARIANT` i bygginställningarna, som skrivs in i appens Info.plist; de
+/// faktiska gruppnamnen slås upp här. Skälet är kravet att ett
+/// konfigurationsfel aldrig får göra att V2 rör den stabila appens identitet:
+/// en felstavad gruppsträng i en bygginställning hade kunnat peka V2 rakt in i
+/// `group.se.aim.remote`, medan ett okänt variantnamn bara ger "ingen
+/// konfiguration" och därmed ingen delad lagring alls.
+struct SharedConfiguration: Equatable {
+    /// `TR_VARIANT`-värdet. Också det som skrivs i rapporter och loggar.
+    let variant: String
+    let appGroup: String
+    /// Gruppen skrivs utan teamprefix i entitlements. I koden behövs prefixet.
+    let keychainSuffix: String
+
+    /// Den app Fredrik redan har installerad. Värdena är exakt desamma som
+    /// före V2 och ändras inte.
+    static let stable = SharedConfiguration(variant: "stabil",
+                                            appGroup: "group.se.aim.remote",
+                                            keychainSuffix: "se.aim.remote.shared")
+
+    /// Testvarianten som installeras vid sidan av den stabila.
+    static let v2 = SharedConfiguration(variant: "v2",
+                                        appGroup: "group.se.aim.remote.v2",
+                                        keychainSuffix: "se.aim.remote.v2.shared")
+
+    static let all: [SharedConfiguration] = [.stable, .v2]
+
+    /// Bundle-id per variant, för app och widget. Uppslaget sker på EXAKT
+    /// bundle-id, aldrig på prefix: `se.aim.remote.v2` börjar med
+    /// `se.aim.remote`, så en prefixregel hade kunnat ge V2 den stabila
+    /// appens grupper.
+    static let byBundleID: [String: SharedConfiguration] = [
+        "se.aim.remote": .stable,
+        "se.aim.remote.widget": .stable,
+        "se.aim.remote.v2": .v2,
+        "se.aim.remote.v2.widget": .v2
+    ]
+
+    static func named(_ variant: String?) -> SharedConfiguration? {
+        guard let variant, !variant.isEmpty else { return nil }
+        return all.first { $0.variant == variant }
+    }
+
+    /// Avgör variantens lagringsgrupper. `TR_VARIANT` ur Info.plist går
+    /// först; saknas den används bundle-id. Säger de två olika saker är
+    /// bygget felkonfigurerat och ingenting används: nil betyder att ingen
+    /// delad lagring rörs, varken V2:s eller den stabila appens.
+    static func resolve(bundleID: String?, info: [String: Any]?) -> SharedConfiguration? {
+        let fromBundle = bundleID.flatMap { byBundleID[$0] }
+        // flatMap, inte info?[...], så att "nyckeln saknas" och "nyckeln
+        // finns men är tom" inte blir samma sak.
+        let raw: Any? = info.flatMap { $0["TR_VARIANT"] }
+        // Nyckeln saknas helt: bygget är gjort före varianterna, och
+        // bundle-id får avgöra.
+        guard let raw else { return fromBundle }
+        // Nyckeln finns men säger något okänt eller tomt. Det är ett fel,
+        // inte ett skäl att gissa: ingen konfiguration alls.
+        guard let declared = named(raw as? String) else { return nil }
+        // Säger plisten och bundle-id olika saker är bygget felkonfigurerat.
+        if let fromBundle, fromBundle != declared { return nil }
+        return declared
+    }
+}
+
 /// Det som app och widget delar: App Group för aktiv TV och namn, och en
 /// gemensam Keychain-grupp för klientidentiteten och listan över TV-apparater.
+/// Vilka grupper det är avgörs per byggvariant, se `SharedConfiguration`.
 enum Shared {
-    static let appGroup = "group.se.aim.remote"
-    /// Gruppen skrivs utan teamprefix i entitlements. I koden behövs prefixet.
-    static let keychainSuffix = "se.aim.remote.shared"
+    /// Variantens grupper, lästa en gång vid start. nil betyder att bygget
+    /// är felkonfigurerat; då används ingen delad lagring.
+    static let configuration: SharedConfiguration? = SharedConfiguration.resolve(
+        bundleID: Bundle.main.bundleIdentifier,
+        info: Bundle.main.infoDictionary
+    )
+
+    /// Sant när varianten gick att avgöra.
+    static var isConfigured: Bool { configuration != nil }
+
+    /// Namnet på varianten, för logg och rapport.
+    static var variant: String { configuration?.variant ?? "okonfigurerad" }
+
+    /// Gruppnamn som inte finns i någon entitlements-fil. Används bara när
+    /// konfigurationen saknas, så att varje fråga mot App Group och
+    /// nyckelring faller på behörighet i stället för att råka träffa en
+    /// riktig grupp. Ingenting raderas och ingenting skrivs över.
+    private static let unconfigured = "se.aim.remote.unconfigured"
+
+    static var appGroup: String { configuration?.appGroup ?? "group." + unconfigured }
+    static var keychainSuffix: String { configuration?.keychainSuffix ?? unconfigured }
+
     /// Teamet som appen signeras med. Används bara om prefixet inte går att
     /// läsa ur en befintlig nyckelringspost.
     static let fallbackTeamPrefix = "99CF8F6HH4"
@@ -41,7 +128,10 @@ enum Shared {
 
     /// Sant när appen faktiskt får använda den delade gruppen. I simulatorn
     /// och i testbygget saknas rättigheten, och då används appens egen grupp.
+    /// Saknas konfigurationen görs ingen fråga alls: då finns ingen delad
+    /// grupp att pröva, och varken flytten eller någon skrivning körs.
     static let sharedGroupAvailable: Bool = {
+        guard configuration != nil else { return false }
         let probe: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "aim.remote.shared-probe",

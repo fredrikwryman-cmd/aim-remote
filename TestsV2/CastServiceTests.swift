@@ -1,5 +1,5 @@
 import XCTest
-@testable import AiMRemote
+@testable import AiMRemoteV2
 
 // SIMULERADE TESTER. Ingen Chromecast, ingen Google Cast-SDK och inget
 // nätverk är inblandat: `FakeCastEngine` är en testdubbel som räknar anrop

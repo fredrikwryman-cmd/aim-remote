@@ -53,6 +53,10 @@ final class CastService: ObservableObject {
     private var generation = 0
     /// Källan som senast laddades, så att en upprepad laddning kan avvisas.
     private var loadedSourceID: String?
+    /// Senast skickade transportkommando. Nollställs först när mottagaren
+    /// svarar med ett nytt uppspelningsläge, så att samma kommando inte
+    /// skickas om medan vi väntar på svaret.
+    private var sentCommand: String?
 
     init(engine: CastEngine,
          enabled: Bool = CastFeature.testViewCompiledIn,
@@ -301,6 +305,14 @@ final class CastService: ObservableObject {
             record("\(action) ignorerad: läget är redan \(playback.state.rawValue).")
             return false
         }
+        // Mottagaren svarar med ett nytt läge när kommandot gått fram. Innan
+        // dess står `playback.state` kvar på det gamla, och utan den här
+        // vakten hade ett andra tryck skickat samma kommando igen.
+        guard sentCommand != action else {
+            record("\(action) ignorerad: redan skickad, väntar på mottagarens svar.")
+            return false
+        }
+        sentCommand = action
         record("\(action).")
         return true
     }
@@ -342,6 +354,7 @@ extension CastService: CastEngineDelegate {
             generation += 1
             self.device = nil
             loadedSourceID = nil
+            sentCommand = nil
             playback = CastPlayback()
             record("Frånkopplad.")
         case .failed:
@@ -354,6 +367,8 @@ extension CastService: CastEngineDelegate {
     }
 
     func castEngine(_ engine: CastEngine, didUpdatePlayback playback: CastPlayback) {
+        // Nytt läge betyder att mottagaren svarat: nästa kommando får gå.
+        if playback.state != self.playback.state { sentCommand = nil }
         self.playback = playback
         record(String(format: "Uppspelning: %@ · %.1f/%.1f s · volym %.2f%@",
                       playback.state.rawValue,

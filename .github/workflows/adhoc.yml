@@ -8,11 +8,14 @@ on:
         required: false
         default: 99CF8F6HH4
         type: string
-      cast_testview:
-        description: Ta med den tekniska Cast-testvyn (CAST_TESTVIEW)
+      variant:
+        description: Vilken variant som ska byggas
         required: false
-        default: false
-        type: boolean
+        default: stabil
+        type: choice
+        options:
+          - stabil
+          - v2
 
 permissions:
   contents: read
@@ -107,32 +110,47 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      # Standard ar den stabila varianten, alltsa exakt samma bygge som
+      # tidigare. V2 valjs uttryckligen och ar ett eget mal med egen
+      # bundle-id, egen App Group, egen nyckelringsgrupp och Google Cast.
+      # Cast-testvyn foljer med V2-malet; ingen extra flagga behovs.
+      - name: Choose variant
+        run: |
+          VARIANT="${{ inputs.variant }}"
+          [ -n "$VARIANT" ] || VARIANT=stabil
+          if [ "$VARIANT" = "v2" ]; then
+            echo "TR_SCHEME=AiMRemoteV2" >> "$GITHUB_ENV"
+            echo "TR_APP_NAME=AiMRemoteV2" >> "$GITHUB_ENV"
+          elif [ "$VARIANT" = "stabil" ]; then
+            echo "TR_SCHEME=AiMRemote" >> "$GITHUB_ENV"
+            echo "TR_APP_NAME=AiMRemote" >> "$GITHUB_ENV"
+          else
+            echo "Okand variant: $VARIANT" >&2
+            exit 1
+          fi
+          echo "TR_VARIANT_CHOICE=$VARIANT" >> "$GITHUB_ENV"
+          echo "Variant: $VARIANT"
+
+      - name: Verify entitlements for the chosen variant
+        run: python3 "$GITHUB_WORKSPACE/scripts/check_variant.py" --entitlements "$TR_VARIANT_CHOICE"
+
       - name: Archive
         run: |
           set -o pipefail
-          # Standard ar av: Ad Hoc-bygget ser ut som butiksbygget. Slas
-          # kryssrutan pa tas den tekniska Cast-testvyn med.
-          if [ "${{ inputs.cast_testview }}" = "true" ]; then
-            CAST_CONDITIONS='$(inherited) CAST_TESTVIEW'
-            echo "CAST_TESTVIEW: pa"
-          else
-            CAST_CONDITIONS='$(inherited)'
-            echo "CAST_TESTVIEW: av"
-          fi
+          echo "Schema: $TR_SCHEME"
           xcodebuild archive \
             -project AiMRemote.xcodeproj \
-            -scheme AiMRemote \
+            -scheme "$TR_SCHEME" \
             -configuration Release \
             -destination "generic/platform=iOS" \
-            -archivePath "$PWD/build/AiMRemote.xcarchive" \
+            -archivePath "$PWD/build/$TR_APP_NAME.xcarchive" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             CODE_SIGN_STYLE=Automatic \
             DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS="$CAST_CONDITIONS"
+            CURRENT_PROJECT_VERSION=${{ github.run_number }}
 
       - name: Export ad hoc IPA
         run: |
@@ -140,7 +158,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/adhoc_export_options.py" build/AdHocExportOptions.plist
           cat build/AdHocExportOptions.plist
           xcodebuild -exportArchive \
-            -archivePath "$PWD/build/AiMRemote.xcarchive" \
+            -archivePath "$PWD/build/$TR_APP_NAME.xcarchive" \
             -exportOptionsPlist build/AdHocExportOptions.plist \
             -exportPath "$PWD/build/adhoc" \
             -allowProvisioningUpdates \
@@ -172,7 +190,10 @@ jobs:
           APP=$(ls -d build/verify/Payload/*.app | head -1)
           echo "App: $APP"
           python3 "$GITHUB_WORKSPACE/scripts/check_adhoc_build.py" "$APP" "$DEVICE_UDID"
+          python3 "$GITHUB_WORKSPACE/scripts/check_variant.py" "$APP" "$TR_VARIANT_CHOICE"
           codesign -dv --verbose=2 "$APP" 2>&1 | sed -n "1,12p"
+          echo "Entitlements i den signerade appen:"
+          codesign -d --entitlements :- "$APP" 2>/dev/null || true
           # Widgeten har en egen profil och maste ocksa innehalla telefonen.
           FOUND=0
           for EXT in "$APP"/PlugIns/*.appex; do
@@ -191,7 +212,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TechRabbitRemote-adhoc
+          name: TechRabbitRemote-adhoc-${{ inputs.variant || 'stabil' }}
           path: build/adhoc
           if-no-files-found: ignore
 
