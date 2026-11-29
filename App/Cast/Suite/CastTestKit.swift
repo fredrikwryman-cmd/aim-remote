@@ -334,6 +334,9 @@ final class CastTestRunner: ObservableObject {
             attempt += 1
             message = "\(check.title): försök \(attempt) av \(check.retries + 1)."
             beginCurrent()
+            // Omvärdera direkt. Ett återförsök vars villkor redan är uppfyllt
+            // ska inte behöva vänta på nästa hjärtslag.
+            tickAgain = true
             return
         }
         complete(check, status: .fail,
