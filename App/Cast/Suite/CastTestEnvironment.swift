@@ -67,7 +67,10 @@ final class CastPathProbe: CastNetworkProbe {
         monitor.start(queue: DispatchQueue(label: "se.aim.remote.v2.path"))
     }
 
-    private static func describe(_ path: NWPath) -> CastNetworkStatus {
+    /// `nonisolated`: NWPathMonitor lämnar sitt svar på sin egen kö, inte på
+    /// huvudtråden. Funktionen läser bara NWPath och rör ingenting delat, så
+    /// den hör inte till huvudtråden. Värdet flyttas dit efteråt.
+    nonisolated private static func describe(_ path: NWPath) -> CastNetworkStatus {
         guard path.status == .satisfied else { return .offline }
         if path.usesInterfaceType(.wifi) { return .wifi }
         if path.usesInterfaceType(.wiredEthernet) { return .wired }
