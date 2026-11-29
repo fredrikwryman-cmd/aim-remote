@@ -51,6 +51,18 @@ struct CastTestReportData: Codable, Equatable {
     var counts: CastReportCounts
     var results: [CastCheckResult]
 
+    /// Bakgrundsmomentet, uppmätt av appen och inte uppskattat.
+    var backgroundLeftAt: Date?
+    var backgroundReturnedAt: Date?
+    var backgroundSeconds: Double?
+    var backgroundAccepted: Bool
+    var notificationAuthorization: String
+    var notificationScheduled: Bool
+
+    /// Varför uppspelningen är idle, när den är det.
+    var playbackState: String
+    var idleReason: String
+
     var firstFailure: String?
     var manualPoints: [String]
     var restoration: [String]
@@ -95,7 +107,8 @@ enum CastTestReport {
                      service: CastService,
                      build: CastBuildInfo,
                      network: CastNetworkProbe,
-                     remote: CastRemoteSnapshot) -> CastTestReportData {
+                     remote: CastRemoteSnapshot,
+                     coach: CastBackgroundCoach) -> CastTestReportData {
         let results = runner.results
         let counts = CastReportCounts(total: runner.total,
                                       executed: results.count,
@@ -145,6 +158,16 @@ enum CastTestReport {
             receiver: receiver,
             counts: counts,
             results: results,
+            backgroundLeftAt: whole(coach.leftAt),
+            backgroundReturnedAt: whole(coach.returnedAt),
+            backgroundSeconds: coach.elapsed.map { ($0 * 10).rounded() / 10 },
+            backgroundAccepted: coach.elapsedAccepted,
+            notificationAuthorization: coach.authorization.label,
+            notificationScheduled: coach.notificationScheduled,
+            playbackState: service.playback.state.rawValue,
+            idleReason: service.playback.state == .idle
+                ? "\(service.playback.idleReason.rawValue) · \(service.playback.idleReason.label)"
+                : "-",
             firstFailure: failure,
             manualPoints: manualPoints,
             restoration: restoration,
@@ -232,6 +255,24 @@ enum CastTestReport {
             out.append("| Mottagare | ingen |")
         }
         out.append("| Anslutningsförsök i rad | \(data.reconnectAttempts) |")
+        out.append("| Uppspelningsläge | \(data.playbackState) |")
+        if data.idleReason != "-" {
+            out.append("| Idle-skäl | \(data.idleReason) |")
+        }
+        out.append("")
+
+        out.append("## Bakgrundsmomentet")
+        out.append("")
+        out.append("| | |")
+        out.append("|---|---|")
+        out.append("| Lämnade appen | \(stamp(data.backgroundLeftAt)) |")
+        out.append("| Kom tillbaka | \(stamp(data.backgroundReturnedAt)) |")
+        out.append("| Tid borta | "
+            + (data.backgroundSeconds.map { String(format: "%.1f s", $0) } ?? "inte uppmätt")
+            + " |")
+        out.append("| Inom 15–35 s | \(data.backgroundAccepted ? "ja" : "nej") |")
+        out.append("| Notisbehörighet | \(data.notificationAuthorization) |")
+        out.append("| Påminnelse lagd | \(data.notificationScheduled ? "ja" : "nej") |")
         out.append("")
 
         let c = data.counts

@@ -146,6 +146,26 @@ jobs:
           echo "--- vad vi faktiskt satter"
           grep -n "suspendSessionsWhenBackgrounded\|stopReceiverApplicationWhenEndingSession" \
             "$GITHUB_WORKSPACE/App/Cast/GoogleCastEngine.swift" || true
+          echo "--- GCKMediaIdleReason"
+          sed -n "/GCKMediaIdleReason) {/,/};/p" "$HEADERS/GCKMediaStatus.h" || true
+
+      # Direktiv 03G: grundorsaken till att bakgrundsovergangen aldrig
+      # registrerades ar att appdelegatens livscykelmetoder inte anropas i en
+      # scenbaserad app. Apples webbdokumentation renderas i webblasaren och
+      # gar inte att lasa harifran, sa pastaendet verifieras mot den
+      # installerade UIKit-headern i stallet. Bara lasning.
+      - name: Verify the UIKit lifecycle contract against the installed SDK
+        continue-on-error: true
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          H="$SDK/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h"
+          echo "Header: $H"
+          echo "--- applicationDidEnterBackground och applicationWillEnterForeground"
+          grep -n -B 4 "applicationDidEnterBackground\|applicationWillEnterForeground" "$H" || true
+          echo "--- vad headern sager om scener i samma fil"
+          grep -n -i "scene" "$H" | head -20 || true
+          echo "--- notifikationerna vi lyssnar pa"
+          grep -n "DidEnterBackgroundNotification\|WillEnterForegroundNotification" "$H" || true
 
       - name: Select iPhone simulator
         run: python3 scripts/select_simulator.py >> "$GITHUB_ENV"

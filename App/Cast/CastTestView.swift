@@ -71,6 +71,7 @@ struct CastTestView: View {
     var body: some View {
         NavigationView {
             List {
+                versionSection
                 runSection
                 if runner?.isRunning != true {
                     modeSection
@@ -176,6 +177,20 @@ struct CastTestView: View {
         }
     }
 
+    // MARK: - Version
+
+    /// Alltid först, alltid synlig. Utan den går en testrapport inte att
+    /// knyta till en bestämd app, och en gammal installation ser ut som en
+    /// ny.
+    private var versionSection: some View {
+        Section("Den här appen") {
+            row("version", tests.build.versionLine)
+            row("commit", String(tests.build.commit.prefix(12)))
+            row("iOS", tests.build.iosVersion)
+            row("Cast SDK", service.sdkVersion)
+        }
+    }
+
     // MARK: - Automatisk körning
 
     private var runSection: some View {
@@ -194,6 +209,24 @@ struct CastTestView: View {
                 Button("Avbryt") { tests.cancel() }
                     .foregroundStyle(.red)
             } else {
+                // Slutsignalen. Syns direkt, utan att behöva bläddras fram.
+                if let runner, !runner.results.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(runner.failed > 0 ? "KÖRNINGEN KLAR · MED FEL" : "KÖRNINGEN KLAR")
+                            .font(.system(size: 15, weight: .black, design: .monospaced))
+                            .foregroundStyle(runner.failed > 0 ? .red : .green)
+                        Text(runner.summary)
+                    }
+                    if let latest = tests.latest {
+                        ShareLink(items: [latest.markdown, latest.json]) {
+                            Text("EXPORTERA RAPPORT (MD + JSON)")
+                                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
                 Button {
                     copied = false
                     tests.run(.full)
@@ -258,17 +291,40 @@ struct CastTestView: View {
         }
     }
 
+    /// Riktiga filer, inte bara text: delningsarket kan då både skicka dem
+    /// och spara dem i Filer. Namnet bär buildnummer och körnings-ID, så två
+    /// körningar aldrig skriver över varandra.
     private var exportSection: some View {
-        Section("Rapport") {
-            Button(copied ? "Kopierat" : "Kopiera rapport") {
+        Section("Rapportfiler") {
+            if let latest = tests.latest {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Senaste körningen").bold()
+                    Text(latest.markdown.lastPathComponent)
+                    Text(latest.json.lastPathComponent)
+                    Text(latest.summary).foregroundStyle(.secondary)
+                }
+                .textSelection(.enabled)
+                ShareLink(items: [latest.markdown, latest.json]) {
+                    Text("Dela eller spara i Filer")
+                }
+            } else {
+                Text("Filerna skrivs när körningen är klar.")
+                    .foregroundStyle(.secondary)
+            }
+            Button(copied ? "Kopierat" : "Kopiera rapporten som text") {
                 UIPasteboard.general.string = tests.shareText
                 copied = true
             }
-            ShareLink(item: tests.shareText) {
-                Text("Dela rapport")
-            }
             Button(showDiagnostics ? "Göm diagnostikloggen" : "Visa diagnostikloggen") {
                 showDiagnostics.toggle()
+            }
+            if tests.history.count > 1 {
+                ForEach(tests.history.dropFirst()) { run in
+                    ShareLink(items: [run.markdown, run.json]) {
+                        Text("Tidigare: \(run.label)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }

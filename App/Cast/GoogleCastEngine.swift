@@ -306,7 +306,11 @@ final class GoogleCastEngine: NSObject, CastEngine {
                                     position: client.approximateStreamPosition(),
                                     duration: duration.isFinite && duration > 0 ? duration : 0,
                                     volume: session?.currentDeviceVolume ?? 0,
-                                    muted: session?.currentDeviceMuted ?? false)
+                                    muted: session?.currentDeviceMuted ?? false,
+                                    // Skälet till idle. Utan det går en ström
+                                    // som tagit slut inte att skilja från en
+                                    // som stoppats av ett kommando.
+                                    idleReason: CastIdleReason.from(status?.idleReason.rawValue ?? 0))
         delegate?.castEngine(self, didUpdatePlayback: playback)
     }
 
@@ -473,6 +477,11 @@ extension GoogleCastEngine: GCKRequestDelegate {
                                                                  kind: found.kind,
                                                                  outcome: .failed(failure),
                                                                  sessionID: found.session))
+        // En fallen statusförfrågan är hushållning, inte ett testfel. Förr
+        // satte den tjänstens globala `failure`, och den felkoden följde
+        // sedan med som "felkod" i varje efterföljande testmoment. Det var
+        // den läckande felkod 4 (InvalidRequest) i den fysiska rapporten.
+        guard found.kind != "status" else { return }
         delegate?.castEngine(self, didFail: failure)
     }
 

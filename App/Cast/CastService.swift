@@ -76,6 +76,11 @@ final class CastService: ObservableObject {
     @Published private(set) var volumeReports = 0
     @Published private(set) var reportedVolume: Float?
     @Published private(set) var reportedMuted: Bool?
+    /// Sant när mottagaren har en mediesession, alltså när något är laddat.
+    /// En statusförfrågan utan mediesession svarar GCKErrorCodeInvalidRequest
+    /// (4) — det var felkoden som skräpade ned diagnostiken i den fysiska
+    /// körningen, skickad efter att strömmen hade stoppats.
+    @Published private(set) var mediaLoaded = false
     /// Sant när den gamla sessionen inte går att återansluta till och en ny
     /// måste startas för hand. Sätts av felkod 106 och dess släktingar.
     @Published private(set) var needsNewSession = false
@@ -198,6 +203,13 @@ final class CastService: ObservableObject {
     /// Sant när begäran har fått något svar alls.
     func requestSettled(_ id: Int?) -> Bool {
         requestConfirmed(id) || requestFailed(id)
+    }
+
+    /// Felkoden för just den begäran, eller nil när den inte föll. Momenten
+    /// redovisar den i stället för tjänstens globala `failure`, som kan bära
+    /// ett fel från ett helt annat kommando.
+    func requestFailureCode(_ id: Int?) -> Int? {
+        request(id)?.failure?.code
     }
 
     /// Hur begäran gick, i klartext för rapporten.
@@ -439,6 +451,9 @@ final class CastService: ObservableObject {
         failure = nil
         loadedSourceID = source.id
         testedSources.insert(source.id)
+        // Grinden för statusförfrågningar, inte en verifiering: en förfrågan
+        // får ställas så snart en laddning är på väg.
+        mediaLoaded = true
         playback.state = .loading
         lastCommand = "load \(source.id)"
         record("Laddar \(source.title) · \(source.contentType)"
@@ -494,6 +509,9 @@ final class CastService: ObservableObject {
             return
         }
         guard !statusOutstanding else { return }
+        // Utan mediesession är en statusförfrågan ogiltig och svarar med
+        // felkod 4. Den frågan ställs inte längre.
+        guard mediaLoaded else { return }
         engine.refreshStatus()
     }
 
@@ -505,6 +523,13 @@ final class CastService: ObservableObject {
 
     func clearLog() {
         log = []
+    }
+
+    /// Lägger en rad i loggen utifrån. Används när något utanför tjänsten
+    /// behöver synas i diagnostiken, till exempel att rapportfilerna inte
+    /// gick att skriva.
+    func note(_ text: String, code: Int? = nil) {
+        record(text, code: code)
     }
 
     /// Loggen som text, äldst först, avsedd att läsas, kopieras och klistras
@@ -617,6 +642,7 @@ final class CastService: ObservableObject {
         statusOutstanding = false
         reportedVolume = nil
         reportedMuted = nil
+        mediaLoaded = false
     }
 
     private func fail(_ value: CastFailure) {
@@ -792,7 +818,15 @@ extension CastService: CastEngineDelegate {
             || playback.volume != self.playback.volume
             || playback.muted != self.playback.muted
             || playback.duration != self.playback.duration
+        // Mediesessionen är borta när mottagaren rapporterar idle. Då får
+        // inga fler statusförfrågningar ställas: de blir ogiltiga.
+        if playback.state == .idle { mediaLoaded = false }
+        let newReason = playback.state == .idle && playback.idleReason != self.playback.idleReason
         self.playback = playback
+        if newReason, playback.idleReason != .none {
+            record("Uppspelningen är idle: \(playback.idleReason.label) "
+                + "(GCKMediaIdleReason \(playback.idleReason.rawValue)).")
+        }
         guard interesting else {
             // Positionen rör sig utan att något loggas. Testmotorn måste
             // ändå få veta: moment 14, 20 och 27 bevisar just att positionen

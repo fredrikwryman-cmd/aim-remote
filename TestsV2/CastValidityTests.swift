@@ -147,6 +147,7 @@ final class CastValidityTests: XCTestCase {
         let engine: ValidityEngine
         let suite: CastSuiteContext
         let plan: CastTestPlan
+        let coach: CastBackgroundCoach
     }
 
     /// En session som är uppe och ett media som spelar, med sviten byggd i
@@ -159,11 +160,13 @@ final class CastValidityTests: XCTestCase {
         let service = CastService(engine: engine, enabled: true, schedule: { _, _ in })
         let suite = CastSuiteContext()
         suite.defaults = UserDefaults(suiteName: "se.aim.remote.v2.validity.\(UUID().uuidString)")!
+        let coach = CastBackgroundCoach(center: nil)
         let plan = CastTestPlan.plan(mode, CastTestPlan.Inputs(
             service: service,
             suite: suite,
             network: StillProbe(),
             remote: StillRemote(),
+            coach: coach,
             sources: CastTestView.sources,
             build: build,
             validateReport: { (true, "provad separat") }))
@@ -173,7 +176,7 @@ final class CastValidityTests: XCTestCase {
         engine.usable(device: device)
         engine.publish(CastPlayback(state: .playing, position: position,
                                     duration: duration, volume: volume))
-        return Rig(service: service, engine: engine, suite: suite, plan: plan)
+        return Rig(service: service, engine: engine, suite: suite, plan: plan, coach: coach)
     }
 
     private func check(_ plan: CastTestPlan, _ id: String) -> CastCheck {
@@ -594,10 +597,10 @@ final class CastValidityTests: XCTestCase {
 
     func testAManualWaitDoesNotPollAtAll() {
         let r = rig(.background)
-        let prompt = check(r.plan, "B1")
+        let prompt = check(r.plan, "B2")
         XCTAssertNil(prompt.poll, "Sviten väntar på en människa, inte på mottagaren.")
 
-        let verify = check(r.plan, "B2")
+        let verify = check(r.plan, "B3")
         XCTAssertGreaterThanOrEqual(verify.pollInterval, 5,
                                     "Under en lång manuell väntan ska det pollas sällan.")
     }
@@ -614,12 +617,12 @@ final class CastValidityTests: XCTestCase {
 
     func testAnUnperformedManualMomentIsNeverAFunctionalFault() {
         let r = rig(.background)
-        let verify = check(r.plan, "B2")
+        let verify = check(r.plan, "B3")
 
-        r.suite.backgroundVisited = false
+        XCTAssertNil(r.coach.leftAt)
         XCTAssertEqual(verify.timeoutStatus?(), .manual)
 
-        r.suite.backgroundVisited = true
+        r.coach.didEnterBackground()
         XCTAssertEqual(verify.timeoutStatus?(), .fail,
                        "Utfördes momentet men sessionen föll, ÄR det ett fel.")
     }

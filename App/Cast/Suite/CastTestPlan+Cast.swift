@@ -82,9 +82,6 @@ extension CastTestPlan {
     /// Volymen höjs aldrig över detta.
     static let volumeCeiling: Float = 0.30
 
-    /// Hur mycket speltid som måste återstå innan bakgrundstestet börjar.
-    static let backgroundRunway: Double = 40
-
     // MARK: - Allt en svit behöver
 
     @MainActor
@@ -93,6 +90,7 @@ extension CastTestPlan {
         let suite: CastSuiteContext
         let network: CastNetworkProbe
         let remote: CastRemoteSnapshot
+        let coach: CastBackgroundCoach
         let sources: [CastMediaSource]
         let build: CastBuildInfo
         let validateReport: @MainActor () -> (ok: Bool, detail: String)
@@ -100,9 +98,25 @@ extension CastTestPlan {
         var mp4: CastMediaSource? { sources.first { $0.id == "mp4" } }
         var hls: CastMediaSource? { sources.first { $0.id == "hls" } }
 
-        /// Felkod och begäran-id som de ser ut just nu, för rapporten.
+        /// Den längsta verifierade testkällan. HLS-strömmen är uppmätt 600
+        /// sekunder VOD, mot MP4:ans 52, och bakgrundsmomentet behöver
+        /// speltid kvar medan produktägaren är borta.
+        var longSource: CastMediaSource? { hls ?? mp4 }
+
+        /// Felkoden just nu. Inget begäran-id: ett moment utan korrelerad
+        /// begäran ska inte redovisa någon annans id. Det var så fel id:n
+        /// hamnade i den fysiska rapporten.
         var evidence: @MainActor () -> (code: Int?, requestID: Int?) {
-            { (service.failure?.code, service.lastResult?.id) }
+            { (service.failure?.code, nil) }
+        }
+
+        /// Felkod och id för momentets EGEN begäran.
+        func correlatedEvidence(_ id: @MainActor @escaping () -> Int?)
+        -> @MainActor () -> (code: Int?, requestID: Int?) {
+            {
+                let requestID = id()
+                return (service.requestFailureCode(requestID), requestID)
+            }
         }
     }
 
@@ -310,7 +324,7 @@ extension CastTestPlan {
                 },
                 satisfied: { service.requestConfirmed(suite.loadRequestID) },
                 observe: { service.requestSummary(suite.loadRequestID) },
-                evidence: input.evidence
+                evidence: input.correlatedEvidence { suite.loadRequestID }
             ),
             CastCheck(
                 id: ids.playing,
@@ -344,6 +358,16 @@ extension CastTestPlan {
             expected: "bekräftad stop-begäran, ny mediestatus, och läget idle",
             dependsOn: dependsOn,
             timeout: 25,
+            skipWhen: {
+                // En ström som tagit slut av sig själv behöver inte stoppas,
+                // och ett stoppkommando mot den blir en begäran utan mening.
+                // Direktiv 03G: det ska redovisas som sin egen sak.
+                service.playback.endedOnItsOwn
+                    ? "Strömmen tog slut av sig själv (GCKMediaIdleReason "
+                        + "\(service.playback.idleReason.rawValue), "
+                        + "\(service.playback.idleReason.label)). Inget stoppkommando behövdes."
+                    : nil
+            },
             failWhen: {
                 service.requestFailed(suite.stopRequestID)
                     ? "Stop-begäran föll eller avbröts: \(service.requestSummary(suite.stopRequestID))"
@@ -365,7 +389,7 @@ extension CastTestPlan {
                 "\(service.playback.state.rawValue) · \(service.requestSummary(suite.stopRequestID)) · "
                     + "nya statusrapporter \(service.mediaStatusReports - suite.mediaReportsAtStop)"
             },
-            evidence: input.evidence,
+            evidence: input.correlatedEvidence { suite.stopRequestID },
             pollInterval: 3
         )
     }
@@ -454,7 +478,7 @@ extension CastTestPlan {
                            service.requestSummary(suite.seekRequestID),
                            service.mediaStatusReports - suite.mediaReportsAtSeek)
                 },
-                evidence: input.evidence,
+                evidence: input.correlatedEvidence { suite.seekRequestID },
                 pollInterval: 1.5
             )
         ]
@@ -793,7 +817,7 @@ extension CastTestPlan {
                                   service.volumeReports - suite.volumeReportsAtSend,
                                   service.requestSummary(suite.volumeRequestID))
                 },
-                evidence: input.evidence,
+                evidence: input.correlatedEvidence { suite.volumeRequestID },
                 pollInterval: 4
             ),
             // Beroendet på 32 är avgörande: i den fysiska körningen skickades
@@ -852,7 +876,7 @@ extension CastTestPlan {
                            (service.reportedMuted ?? service.playback.muted) ? "tystad" : "inte tystad",
                            service.requestSummary(suite.restoreRequestID))
                 },
-                evidence: input.evidence,
+                evidence: input.correlatedEvidence { suite.restoreRequestID },
                 pollInterval: 4
             )
         ]
@@ -991,105 +1015,137 @@ extension CastTestPlan {
     static func backgroundGroup(_ input: Inputs) -> [CastCheck] {
         let service = input.service
         let suite = input.suite
+        let coach = input.coach
 
-        return [
-            CastCheck(
-                id: "B0",
-                group: Group.background,
-                title: "Tillräcklig återstående speltid",
-                expected: "minst \(backgroundRunway) s kvar av strömmen",
-                dependsOn: ["13"],
-                timeout: 30,
-                skipWhen: {
-                    service.canLoadMedia
-                        ? nil
-                        : "Ingen användbar session: bakgrundstestet går inte att mäta."
-                },
-                start: {
-                    // Är det för kort kvar, backa en bit så att hela
-                    // bakgrundsmomentet hinner genomföras.
-                    let duration = service.playback.duration
-                    let remaining = duration - service.playback.position
-                    if duration > 70, remaining < backgroundRunway {
-                        service.seek(to: max(duration - 65, 2))
-                    }
-                },
-                satisfied: {
-                    let duration = service.playback.duration
-                    // Direktström: det tar aldrig slut.
-                    if duration <= 0 { return service.playback.state == .playing }
-                    return duration - service.playback.position >= backgroundRunway
-                },
-                observe: {
-                    String(format: "%.1f s kvar av %.1f s",
-                           max(service.playback.duration - service.playback.position, 0),
-                           service.playback.duration)
-                },
-                poll: { service.refreshStatus() },
-                pollInterval: 2
-            ),
-            CastCheck(
+        var checks: [CastCheck] = []
+
+        // Egen laddning av den längsta verifierade källan. MP4:an är 52
+        // sekunder, vilket inte räcker för att vara borta i 20 och sedan mäta
+        // att uppspelningen fortsatte. HLS-strömmen är uppmätt 600 sekunder.
+        if let long = input.longSource {
+            checks.append(CastCheck(
                 id: "B1",
                 group: Group.background,
-                title: "Lämna appen medan uppspelningen pågår",
-                expected: "produktägaren bekräftar instruktionen och lämnar appen",
-                kind: .prompt(
-                    title: "Gå till hemskärmen i 20 sekunder",
-                    body: "1. Tryck Jag har läst.\n"
-                        + "2. Gå till hemskärmen.\n"
-                        + "3. Vänta i ungefär 20 sekunder.\n"
-                        + "4. Titta på TV:n medan du väntar — bilden ska fortsätta spela.\n"
-                        + "5. Kom tillbaka till appen.\n\n"
-                        + "Testet läser själv av vad som hände. Vill du inte göra det nu "
-                        + "kan du hoppa över och prova senare med Testa bakgrundsuppspelning."),
-                dependsOn: ["B0"],
-                // Fem minuter att läsa och bestämma sig. Ingen pollning här:
-                // sviten väntar på en människa, inte på mottagaren.
-                timeout: 300,
-                timeoutStatus: { .manual }
-            ),
-            CastCheck(
-                id: "B2",
-                group: Group.background,
-                title: "Appen lämnades och sessionen lever",
-                expected: "appen har varit i bakgrunden och sessionen är användbar igen",
-                dependsOn: ["B1"],
-                timeout: 120,
-                satisfied: { suite.backgroundVisited && service.canLoadMedia },
-                observe: {
-                    let visited = suite.backgroundVisited ? "ja" : "nej, appen lämnades inte"
-                    return "lämnade appen: \(visited) · \(service.connection.rawValue) · "
-                        + "beredskap \(service.readiness.rawValue)"
-                },
-                evidence: input.evidence,
-                pollInterval: 6,
-                // Lämnade han aldrig appen är det inget funktionsfel, bara
-                // ett moment som inte utfördes.
-                timeoutStatus: { suite.backgroundVisited ? .fail : .manual }
-            ),
-            CastCheck(
-                id: "B3",
-                group: Group.background,
-                title: "Uppspelningen fortsatte på mottagaren",
-                expected: "positionen har gått framåt sedan appen lämnades",
-                dependsOn: ["B2"],
-                timeout: 30,
-                skipWhen: {
-                    suite.backgroundPosition <= 0
-                        ? "Positionen vid hemtrycket kunde inte läsas, så jämförelsen går inte att göra."
+                title: "Ladda tillräckligt långt testmedia",
+                expected: "bekräftad laddning av \(long.title) och läget playing",
+                dependsOn: ["10"],
+                timeout: 45,
+                failWhen: {
+                    service.requestFailed(suite.loadRequestID)
+                        ? "Laddningen föll: \(service.requestSummary(suite.loadRequestID))"
                         : nil
                 },
+                start: {
+                    service.load(long)
+                    suite.loadRequestID = service.lastSent?.id
+                },
                 satisfied: {
-                    service.playback.position >= suite.backgroundPosition + positionStep
+                    service.requestConfirmed(suite.loadRequestID)
+                        && service.playback.state == .playing
                 },
                 observe: {
-                    String(format: "%.1f s vid hemtryck → %.1f s nu",
-                           suite.backgroundPosition, service.playback.position)
+                    String(format: "%@ · %.1f s speltid · %@",
+                           service.playback.state.rawValue,
+                           service.playback.duration,
+                           service.requestSummary(suite.loadRequestID))
                 },
-                poll: { service.refreshStatus() },
-                pollInterval: 2
-            )
-        ]
+                evidence: input.correlatedEvidence { suite.loadRequestID },
+                pollInterval: 4
+            ))
+        }
+
+        checks.append(CastCheck(
+            id: "B2",
+            group: Group.background,
+            title: "Instruktion: lämna appen medan uppspelningen pågår",
+            expected: "produktägaren bekräftar instruktionen",
+            kind: .prompt(
+                title: "Gå till hemskärmen i 20 sekunder",
+                body: "1. Tryck Jag har läst.\n"
+                    + "2. Gå till hemskärmen.\n"
+                    + "3. Titta på TV:n — bilden ska fortsätta spela.\n"
+                    + "4. Kom tillbaka när du får notisen ÅTERVÄND NU.\n\n"
+                    + "Appen tar tiden själv från att du lämnar den. "
+                    + "Mellan 15 och 35 sekunder godtas.\n\n"
+                    + "Vill du inte göra det nu kan du hoppa över och prova "
+                    + "senare med Testa bakgrundsuppspelning."),
+            dependsOn: ["10"],
+            // Fem minuter att läsa och bestämma sig. Ingen pollning: sviten
+            // väntar på en människa, inte på mottagaren.
+            timeout: 300,
+            // Ljud och haptik när instruktionen visas. Förra gången gled
+            // momentet förbi obemärkt.
+            start: {
+                coach.signalStart()
+                service.note("Bakgrundsmomentet väntar på bekräftelse. "
+                    + coach.authorizationNote)
+            },
+            observe: { coach.authorizationNote },
+            timeoutStatus: { .manual }
+        ))
+
+        checks.append(CastCheck(
+            id: "B3",
+            group: Group.background,
+            title: "Appen lämnades och sessionen lever",
+            expected: "en uppmätt bakgrundsövergång, och en användbar session efter återkomsten",
+            dependsOn: ["B2"],
+            timeout: 150,
+            satisfied: {
+                guard coach.leftAt != nil, coach.returnedAt != nil else { return false }
+                return suite.backgroundVisited && service.canLoadMedia
+            },
+            observe: {
+                let left = coach.leftAt == nil ? "nej" : "ja"
+                return "lämnade appen: \(left) · \(coach.elapsedDescription) · "
+                    + "\(service.connection.rawValue) · beredskap \(service.readiness.rawValue)"
+            },
+            evidence: input.evidence,
+            pollInterval: 6,
+            // Lämnade han aldrig appen är det inget funktionsfel, bara ett
+            // moment som inte utfördes.
+            timeoutStatus: { coach.leftAt == nil ? .manual : .fail }
+        ))
+
+        checks.append(CastCheck(
+            id: "B4",
+            group: Group.background,
+            title: "Uppspelningen fortsatte på mottagaren",
+            expected: "positionen har gått framåt sedan appen lämnades",
+            dependsOn: ["B3"],
+            timeout: 30,
+            skipWhen: {
+                suite.backgroundPosition <= 0
+                    ? "Positionen vid hemtrycket kunde inte läsas, så jämförelsen går inte att göra."
+                    : nil
+            },
+            satisfied: {
+                service.playback.position >= suite.backgroundPosition + positionStep
+            },
+            observe: {
+                String(format: "%.1f s vid hemtryck → %.1f s nu",
+                       suite.backgroundPosition, service.playback.position)
+            },
+            poll: { service.refreshStatus() },
+            pollInterval: 2
+        ))
+
+        checks.append(CastCheck(
+            id: "B5",
+            group: Group.background,
+            title: "Tiden borta inom det accepterade intervallet",
+            expected: "mellan \(Int(CastBackgroundCoach.minimumAway)) och "
+                + "\(Int(CastBackgroundCoach.maximumAway)) sekunder",
+            dependsOn: ["B3"],
+            timeout: 10,
+            satisfied: { coach.elapsedAccepted },
+            observe: { coach.elapsedDescription },
+            // Fel tid är inte ett funktionsfel i Cast, bara ett moment som
+            // inte utfördes som det var tänkt. Uppspelningen bedöms i B4.
+            timeoutStatus: { .manual }
+        ))
+
+        return checks
     }
 
     // MARK: - G. Parallell funktionalitet
@@ -1236,9 +1292,18 @@ extension CastTestPlan {
                     guard service.canLoadMedia else {
                         return "Ingen användbar session: ingenting att stoppa."
                     }
-                    return service.playback.state == .idle
-                        ? "Uppspelningen är redan stoppad."
-                        : nil
+                    if service.playback.endedOnItsOwn {
+                        return "Strömmen tog slut av sig själv (GCKMediaIdleReason "
+                            + "\(service.playback.idleReason.rawValue)). Inget att stoppa."
+                    }
+                    if service.playback.state == .idle {
+                        return "Uppspelningen är redan stoppad "
+                            + "(\(service.playback.idleReason.label))."
+                    }
+                    // unknown betyder att mottagaren inte sagt något. Då vet
+                    // vi inte om något spelar, så vi skickar stop och kräver
+                    // ett svar — vi godkänner aldrig på unknown ensamt.
+                    return nil
                 },
                 start: {
                     suite.mediaReportsAtStop = service.mediaStatusReports
@@ -1375,11 +1440,11 @@ extension CastTestPlan {
                     + volumeGroup(input),
                 teardown: teardown)
         case .background:
+            // Bakgrundsgruppen laddar sin egen långa källa, så inga
+            // MP4-moment behövs här.
             return CastTestPlan(
                 name: "Bakgrundsuppspelning",
-                checks: initialisation(input) + connection(input)
-                    + mp4Group(input).filter { ["11", "12", "13", "15"].contains($0.id) }
-                    + backgroundGroup(input),
+                checks: initialisation(input) + connection(input) + backgroundGroup(input),
                 teardown: teardown)
         case .session:
             return CastTestPlan(

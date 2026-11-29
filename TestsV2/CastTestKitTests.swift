@@ -516,10 +516,16 @@ final class CastTestKitTests: XCTestCase {
         CastBuildInfo(version: "1.0.0", build: "21", commit: "abc1234", iosVersion: "18.1")
     }
 
+    /// Coach utan notiscentral: ett enhetstest har ingen app att be om lov.
+    private func silentCoach() -> CastBackgroundCoach {
+        CastBackgroundCoach(center: nil)
+    }
+
     func testReportDataCarriesEverythingTheDirectiveAsksFor() {
         let (runner, service, _, probe, remote) = finishedRun()
         let data = CastTestReport.data(runner: runner, service: service,
-                                       build: build, network: probe, remote: remote)
+                                       build: build, network: probe, remote: remote,
+                                       coach: silentCoach())
 
         XCTAssertEqual(data.runID, runner.runID)
         XCTAssertEqual(data.appVersion, "1.0.0")
@@ -539,14 +545,16 @@ final class CastTestKitTests: XCTestCase {
     func testManualMomentsAreListedAsRemainingWork() {
         let (runner, service, _, probe, remote) = finishedRun()
         let data = CastTestReport.data(runner: runner, service: service,
-                                       build: build, network: probe, remote: remote)
+                                       build: build, network: probe, remote: remote,
+                                       coach: silentCoach())
         XCTAssertTrue(data.manualPoints.contains { $0.contains("MANUAL_VERIFICATION_REQUIRED") })
     }
 
     func testMarkdownIsReadableAndNamesTheRun() {
         let (runner, service, _, probe, remote) = finishedRun()
         let data = CastTestReport.data(runner: runner, service: service,
-                                       build: build, network: probe, remote: remote)
+                                       build: build, network: probe, remote: remote,
+                                       coach: silentCoach())
         let text = CastTestReport.markdown(data)
 
         XCTAssertTrue(text.contains("# Cast-testkörning \(runner.runID)"))
@@ -560,7 +568,8 @@ final class CastTestKitTests: XCTestCase {
     func testJSONIsValidAndRoundTrips() throws {
         let (runner, service, _, probe, remote) = finishedRun()
         let data = CastTestReport.data(runner: runner, service: service,
-                                       build: build, network: probe, remote: remote)
+                                       build: build, network: probe, remote: remote,
+                                       coach: silentCoach())
 
         XCTAssertTrue(CastTestReport.jsonRoundTrips(data))
 
@@ -610,11 +619,13 @@ final class CastTestKitTests: XCTestCase {
                           context: CastSuiteContext,
                           probe: Probe,
                           remote: Remote,
-                          mode: CastTestMode = .full) -> CastTestPlan {
+                          mode: CastTestMode = .full,
+                          coach: CastBackgroundCoach? = nil) -> CastTestPlan {
         CastTestPlan.plan(mode, CastTestPlan.Inputs(service: service,
                                                     suite: context,
                                                     network: probe,
                                                     remote: remote,
+                                                    coach: coach ?? silentCoach(),
                                                     sources: CastTestView.sources,
                                                     build: build,
                                                     validateReport: { (true, "provad separat") }))
@@ -644,7 +655,7 @@ final class CastTestKitTests: XCTestCase {
             XCTAssertTrue(ids.contains(id), "Moment \(id) saknas i sviten.")
         }
         // Bakgrundsmomenten, med B0 som säkrar tillräcklig speltid.
-        for id in ["B0", "B1", "B2", "B3"] {
+        for id in ["B1", "B2", "B3", "B4", "B5"] {
             XCTAssertTrue(ids.contains(id), "Bakgrundsmoment \(id) saknas.")
         }
         XCTAssertEqual(plan.teardown.map(\.id), ["44", "45", "46", "47", "48"])
@@ -743,8 +754,8 @@ final class CastTestKitTests: XCTestCase {
         let service = CastService(engine: kit, enabled: true, schedule: { _, _ in })
         let plan = castPlan(service: service, context: isolatedContext(),
                             probe: Probe(), remote: Remote())
-        guard let background = plan.checks.first(where: { $0.id == "B1" }) else {
-            return XCTFail("Bakgrundsmomentet B1 saknas i sviten.")
+        guard let background = plan.checks.first(where: { $0.id == "B2" }) else {
+            return XCTFail("Bakgrundsinstruktionen B2 saknas i sviten.")
         }
         guard case let .prompt(title, body) = background.kind else {
             return XCTFail("Bakgrundsmomentet måste stanna och vänta på en bekräftelse: "
@@ -763,16 +774,18 @@ final class CastTestKitTests: XCTestCase {
     func testAnUnperformedBackgroundMomentIsNotReportedAsAFunctionalFault() {
         let kit = KitEngine()
         let service = CastService(engine: kit, enabled: true, schedule: { _, _ in })
-        let context = isolatedContext()
-        let plan = castPlan(service: service, context: context, probe: Probe(), remote: Remote())
-        let check = plan.checks.first { $0.id == "B2" }
+        let coach = silentCoach()
+        let plan = castPlan(service: service, context: isolatedContext(),
+                            probe: Probe(), remote: Remote(), coach: coach)
+        let check = plan.checks.first { $0.id == "B3" }
 
-        context.backgroundVisited = false
+        // Ingen uppmätt bakgrundsövergång: momentet utfördes inte.
+        XCTAssertNil(coach.leftAt)
         XCTAssertEqual(check?.timeoutStatus?(), .manual,
                        "Momentet utfördes inte: MANUAL, inte FAIL.")
 
         // Gjorde han det, men sessionen föll, ÄR det ett fel.
-        context.backgroundVisited = true
+        coach.didEnterBackground()
         XCTAssertEqual(check?.timeoutStatus?(), .fail)
     }
 
@@ -781,7 +794,7 @@ final class CastTestKitTests: XCTestCase {
         let service = CastService(engine: kit, enabled: true, schedule: { _, _ in })
         let context = isolatedContext()
         let plan = castPlan(service: service, context: context, probe: Probe(), remote: Remote())
-        let check = plan.checks.first { $0.id == "B3" }
+        let check = plan.checks.first { $0.id == "B4" }
 
         context.backgroundPosition = 0
         XCTAssertNotNil(check?.skipWhen?(), "Utan en position att jämföra mot går det inte.")

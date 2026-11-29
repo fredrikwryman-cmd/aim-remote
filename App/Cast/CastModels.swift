@@ -141,6 +141,37 @@ enum CastPlaybackState: String, Equatable {
     case loading
 }
 
+/// Varför uppspelningen är i läget idle. Motsvarar GCKMediaIdleReason i
+/// SDK 4.8.6: None 0, Finished 1, Cancelled 2, Interrupted 3, Error 4.
+///
+/// Direktiv 03G: en ström som tagit slut av sig själv måste gå att skilja
+/// från en som stoppats av ett kommando. Utan skälet är båda bara "idle".
+enum CastIdleReason: Int, Equatable {
+    case none = 0
+    case finished = 1
+    case cancelled = 2
+    case interrupted = 3
+    case error = 4
+
+    static func from(_ raw: Int) -> CastIdleReason {
+        CastIdleReason(rawValue: raw) ?? .none
+    }
+
+    var label: String {
+        switch self {
+        case .none: return "inget skäl angivet"
+        case .finished: return "strömmen tog slut"
+        case .cancelled: return "stoppad av ett kommando"
+        case .interrupted: return "avbruten av en ny laddning"
+        case .error: return "fel hos mottagaren"
+        }
+    }
+
+    /// Sant när uppspelningen tog slut av sig själv och inget kommando
+    /// behövde skickas.
+    var endedOnItsOwn: Bool { self == .finished }
+}
+
 /// Det som visas om uppspelningen. Position och duration är sekunder;
 /// duration är 0 för en direktström, eftersom SDK:t inte ger någon längd då.
 struct CastPlayback: Equatable {
@@ -149,18 +180,26 @@ struct CastPlayback: Equatable {
     var duration: TimeInterval = 0
     var volume: Float = 0
     var muted: Bool = false
+    /// Bara meningsfullt när `state` är `idle`.
+    var idleReason: CastIdleReason = .none
 
     init(state: CastPlaybackState = .unknown,
          position: TimeInterval = 0,
          duration: TimeInterval = 0,
          volume: Float = 0,
-         muted: Bool = false) {
+         muted: Bool = false,
+         idleReason: CastIdleReason = .none) {
         self.state = state
         self.position = position
         self.duration = duration
         self.volume = volume
         self.muted = muted
+        self.idleReason = idleReason
     }
+
+    /// Sant när strömmen tog slut av sig själv. Då finns ingenting att
+    /// stoppa, och ett stoppkommando skulle bli en begäran utan mening.
+    var endedOnItsOwn: Bool { state == .idle && idleReason.endedOnItsOwn }
 }
 
 /// Ett fel, med SDK:ts felkod kvar så att den syns i loggen och i rapporten.
