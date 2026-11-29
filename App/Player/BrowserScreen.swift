@@ -34,7 +34,12 @@ struct BrowserScreen: View {
             }
         }
         .background(colors.background)
-        .onAppear { field = browser.current?.address ?? "" }
+        .onAppear {
+            // Forsta fliken, och darmed forsta WKWebView, skapas har i
+            // stallet for vid appstart.
+            browser.prepare()
+            field = browser.current?.address ?? ""
+        }
         .onChange(of: browser.selected) { _ in
             field = browser.current?.address ?? ""
         }

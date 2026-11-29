@@ -51,21 +51,8 @@ struct AiMRemoteApp: App {
                     .zIndex(1)
                 }
                 #if CAST_TESTVIEW
-                if CastTestEntry.visible() {
-                    VStack {
-                        HStack {
-                            Button("CAST") { castTestViewOpen = true }
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .padding(6)
-                                .background(.red)
-                                .foregroundStyle(.white)
-                            Spacer()
-                        }
-                        Spacer()
-                    }
-                    .padding(.leading, 8)
-                    .zIndex(2)
-                }
+                // Den röda CAST-markeringen är borttagen ur huvudfjärren
+                // enligt direktiv 15. Cast-verktygen nås från Inställningar.
                 if castTestViewOpen {
                     CastTestView(service: castDelegate.cast,
                                  tests: castDelegate.tests,

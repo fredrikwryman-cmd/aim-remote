@@ -18,6 +18,10 @@ struct TRV2Root: View {
     /// Den tekniska Cast-vyn, kvar som ingång för testmotorn.
     var onOpenCastTools: () -> Void
 
+    /// Raden Knappvibration i Inställningar. Samma nyckel TRHaptics läser,
+    /// så den styr all haptik i appen.
+    @AppStorage("tr.remote.haptics") private var hapticsOn = true
+
     @State private var tab: TRV2Tab = .remote
     @State private var sheet: TRV2Sheet?
     @State private var chooseTV = false
@@ -105,6 +109,7 @@ struct TRV2Root: View {
                 TRListGroup(label: "Webb") {
                     TRRow(symbol: "safari", label: "Öppna webbläsaren",
                           value: browser.tabs.count > 1 ? "\(browser.tabs.count) flikar" : nil) {
+                        browser.prepare()
                         showBrowser = true
                     }
                 }
@@ -158,6 +163,19 @@ struct TRV2Root: View {
                     TRRow(symbol: "antenna.radiowaves.left.and.right",
                           label: "Status", value: connection.status)
                 }
+
+                TRListGroup(label: "Känsel") {
+                    TRRow(symbol: "iphone.radiowaves.left.and.right",
+                          label: "Knappvibration") {
+                        TRToggle(isOn: $hapticsOn)
+                    }
+                }
+
+                Text("Vibrationen ligger på tangentens nedtryck, på "
+                    + "hållrepetitionen, på flikbyten och på val i listor.")
+                    .font(TRV2.Font.caption)
+                    .foregroundStyle(TRV2.Color.textTertiary)
+                    .padding(.horizontal, 4)
 
                 TRListGroup(label: "Appen") {
                     TRRow(symbol: "app.badge", label: "Version",

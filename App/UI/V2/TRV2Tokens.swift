@@ -71,9 +71,14 @@ enum TRV2 {
 
     // MARK: - Typografi (Archivo)
 
-    /// Vikterna i facit är 400 till 900. Archivo finns i bundlet sedan
-    /// tidigare; `Font.custom` faller tillbaka på systemtypsnittet om en
-    /// vikt skulle saknas, vilket är bättre än att inte rita texten.
+    /// Vikterna i facit är 400 till 900. Alla sex Archivo-filer ligger i
+    /// `App/Resources/Fonts` och är anmälda i `UIAppFonts`, och deras
+    /// PostScript-namn är lästa ur TTF-filernas name-tabell, inte gissade:
+    /// Archivo-Regular, -Medium, -SemiBold, -Bold, -ExtraBold, -Black.
+    ///
+    /// Storlekarna är fasta punkter enligt facit. Appen begränsar
+    /// Dynamic Type sedan v1, så `Font.custom(_:size:)` används utan
+    /// `relativeTo`.
     enum Font {
         static let appTitle = archivo(26, .black, tracking: -0.5)
         static let brandLabel = archivo(11, .bold, tracking: 0.8)
@@ -106,11 +111,24 @@ enum TRV2 {
         static let brandLabelSpec = Spec(size: 11, weight: .bold, tracking: 0.8)
         static let screenTitleSpec = Spec(size: 28, weight: .black, tracking: -0.5)
 
+        /// Vikt till filnamn. Archivo har ingen Heavy-fil; 800 heter
+        /// ExtraBold.
+        private static func face(_ weight: SwiftUI.Font.Weight) -> String {
+            switch weight {
+            case .black: return "Archivo-Black"
+            case .heavy: return "Archivo-ExtraBold"
+            case .bold: return "Archivo-Bold"
+            case .semibold: return "Archivo-SemiBold"
+            case .medium: return "Archivo-Medium"
+            default: return "Archivo-Regular"
+            }
+        }
+
         private static func archivo(_ size: CGFloat,
                                     _ weight: SwiftUI.Font.Weight,
                                     tracking: CGFloat = 0) -> SwiftUI.Font {
             // Siffror alltid tabulära, enligt facit.
-            SwiftUI.Font.system(size: size, weight: weight)
+            SwiftUI.Font.custom(face(weight), size: size)
                 .monospacedDigit()
         }
     }
@@ -154,19 +172,25 @@ enum TRV2 {
 
     enum Motion {
         static let pressScale: CGFloat = 0.978
-        /// Nedtryck 45 ms ease-out.
+        /// Nedtryck 45 ms ease-out. Direktiv 15 kräver 40 till 60 ms.
         static let pressIn: Animation = .easeOut(duration: 0.045)
-        /// Minsta hålltid: ett snabbt tryck visar ändå hela nedtrycket.
-        static let minHold: Double = 0.200
-        /// Släpp: fjädrande retur med liten översläng.
-        static let release: Animation = .spring(response: 0.28, dampingFraction: 0.7)
+        /// Återgång 70 ms. Direktiv 15 kräver 60 till 80 ms.
+        ///
+        /// Build 25 hade en fjäder på 0,28 s, alltså 280 ms, plus en
+        /// obligatorisk hålltid på 200 ms som sköt upp släppet OCH spärrade
+        /// nästa tryck. Båda är borta: ingen animation får fördröja ett
+        /// kommando eller blockera det följande.
+        static let release: Animation = .easeOut(duration: 0.070)
         static let tilt: Double = 3
 
         enum Glow {
             static let radius: CGFloat = 22
             static let spread: CGFloat = 6
             static let opacity: Double = 0.5
-            static let fadeOut: Animation = .easeOut(duration: 0.560)
+            /// Facit anger 560 ms. Kortad till 220 ms, eftersom glödens
+            /// oskärpa nu lever kvar under hela uttoningen: vid snabb
+            /// knapptryckning skulle 560 ms lägga flera oskärpor på varandra.
+            static let fadeOut: Animation = .easeOut(duration: 0.220)
             /// Glöden förskjuts utåt från tryckt ände på en vippa.
             static let rockerOffset: CGFloat = 12
         }

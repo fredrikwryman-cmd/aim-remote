@@ -87,7 +87,7 @@ struct TROvalPad: View {
     var body: some View {
         ZStack {
             TRGlow(shape: Ellipse(),
-                   visible: ring.isGlowing,
+                   visible: ring.isPressed,
                    offset: ring.side?.glowOffset ?? .zero)
 
             // Ringens yta, avdelare och pilar. Ingen träffyta här: den
@@ -115,7 +115,7 @@ struct TROvalPad: View {
         }
         .frame(width: size.width, height: size.height)
         .opacity(enabled ? 1 : 0.32)
-        .animation(TRV2.Motion.Glow.fadeOut, value: ring.isGlowing)
+        .animation(TRV2.Motion.Glow.fadeOut, value: ring.isPressed)
         .animation(TRV2.Motion.pressIn, value: ring.side)
         .onChange(of: enabled) { still in
             if !still { ring.cancel(); ok.cancel() }
@@ -141,7 +141,7 @@ struct TROvalPad: View {
 
     private var okButton: some View {
         ZStack {
-            TRGlow(shape: Ellipse(), visible: ok.isGlowing)
+            TRGlow(shape: Ellipse(), visible: ok.isPressed)
             TRSurface(shape: Ellipse(), pressed: ok.isPressed, isPrimary: true)
             Text("OK")
                 .font(TRV2.Font.ok)
@@ -149,7 +149,7 @@ struct TROvalPad: View {
                 .allowsHitTesting(false)
         }
         .frame(width: okSize.width, height: okSize.height)
-        .animation(TRV2.Motion.Glow.fadeOut, value: ok.isGlowing)
+        .animation(TRV2.Motion.Glow.fadeOut, value: ok.isPressed)
         .trPress(ok, enabled: enabled, onDown: onOK)
     }
 

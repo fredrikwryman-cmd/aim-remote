@@ -168,6 +168,8 @@ struct TRTabBar: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    guard !active else { return }
+                    TRHaptics.play(.selection)
                     withAnimation(TRV2.Motion.tab) { selection = tab }
                 }
                 .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
@@ -257,7 +259,10 @@ struct TRSheet<Content: View>: View {
                     .font(TRV2.Font.sheetTitle)
                     .foregroundStyle(TRV2.Color.text)
                 Spacer(minLength: 12)
-                Button(action: onClose) {
+                Button {
+                    TRHaptics.play(.soft)
+                    onClose()
+                } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(TRV2.Color.textMuted)
@@ -403,7 +408,11 @@ struct TRRow<Trailing: View>: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
-        .onTapGesture { action?() }
+        .onTapGesture {
+            guard let action else { return }
+            TRHaptics.play(.selection)
+            action()
+        }
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(TRV2.Color.divider)
@@ -457,6 +466,7 @@ struct TRToggle: View {
             .frame(minWidth: TRV2.Size.minHit, minHeight: TRV2.Size.minHit)
             .contentShape(Rectangle())
             .onTapGesture {
+                TRHaptics.play(.medium)
                 withAnimation(TRV2.Motion.status) { isOn.toggle() }
             }
             .accessibilityAddTraits(.isButton)

@@ -23,14 +23,14 @@ struct TRV2Key<Label: View>: View {
 
     var body: some View {
         ZStack {
-            TRGlow(shape: shape, visible: press.isGlowing)
+            TRGlow(shape: shape, visible: press.isPressed)
             TRSurface(shape: shape, pressed: press.isPressed)
             label()
                 .foregroundStyle(TRV2.Color.text)
         }
         .frame(height: height)
         .opacity(enabled ? 1 : 0.32)
-        .animation(TRV2.Motion.Glow.fadeOut, value: press.isGlowing)
+        .animation(TRV2.Motion.Glow.fadeOut, value: press.isPressed)
         .trPress(press, enabled: enabled, onDown: onPress,
                  repeating: repeats ? onPress : nil)
         // Anslutningen föll eller appen gick i bakgrunden: släpp genast.
@@ -81,7 +81,7 @@ struct TRPrimaryKey: View {
 
     var body: some View {
         ZStack {
-            TRGlow(shape: shape, visible: press.isGlowing)
+            TRGlow(shape: shape, visible: press.isPressed)
             TRSurface(shape: shape, pressed: press.isPressed, isPrimary: true)
             Text(title)
                 .font(TRV2.Font.row)
@@ -89,7 +89,7 @@ struct TRPrimaryKey: View {
         }
         .frame(height: height)
         .opacity(enabled ? 1 : 0.32)
-        .animation(TRV2.Motion.Glow.fadeOut, value: press.isGlowing)
+        .animation(TRV2.Motion.Glow.fadeOut, value: press.isPressed)
         .trPress(press, enabled: enabled, onDown: onPress)
     }
 }
@@ -109,7 +109,7 @@ struct TRPowerKey: View {
 
     var body: some View {
         ZStack {
-            TRGlow(shape: shape, visible: press.isGlowing, color: TRV2.Color.power)
+            TRGlow(shape: shape, visible: press.isPressed, color: TRV2.Color.power)
             TRSurface(shape: shape, pressed: press.isPressed)
             Image(systemName: "power")
                 .font(.system(size: 20, weight: .bold))
@@ -118,7 +118,7 @@ struct TRPowerKey: View {
         .frame(width: size, height: size)
         .frame(minWidth: TRV2.Size.minHit, minHeight: TRV2.Size.minHit)
         .opacity(enabled ? 1 : 0.32)
-        .animation(TRV2.Motion.Glow.fadeOut, value: press.isGlowing)
+        .animation(TRV2.Motion.Glow.fadeOut, value: press.isPressed)
         .trPress(press, enabled: enabled, onDown: onPress)
         .accessibilityLabel("Av och på")
     }
@@ -150,7 +150,7 @@ struct TRV2Rocker: View {
     var body: some View {
         ZStack {
             TRGlow(shape: shape,
-                   visible: press.isGlowing,
+                   visible: press.isPressed,
                    offset: press.side?.glowOffset ?? .zero)
 
             TRSurface(shape: shape,
@@ -183,7 +183,7 @@ struct TRV2Rocker: View {
         }
         .frame(height: height)
         .opacity(enabled ? 1 : 0.32)
-        .animation(TRV2.Motion.Glow.fadeOut, value: press.isGlowing)
+        .animation(TRV2.Motion.Glow.fadeOut, value: press.isPressed)
         .animation(TRV2.Motion.pressIn, value: press.side)
         .onChange(of: enabled) { still in
             if !still { press.cancel() }

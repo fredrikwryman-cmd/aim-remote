@@ -163,7 +163,14 @@ final class WebBrowser: ObservableObject {
 
     static let tabLimit = 6
 
-    init() {
+    /// Ingen flik skapas förrän webbläsaren öppnas. En WKWebView drar upp
+    /// en egen innehållsprocess, och build 25 gjorde det vid appstart åt en
+    /// webbläsare som ingen ännu hade öppnat.
+    init() {}
+
+    /// Öppnar webbläsaren och skapar den första fliken om den saknas.
+    func prepare() {
+        guard tabs.isEmpty else { return }
         addTab()
     }
 
