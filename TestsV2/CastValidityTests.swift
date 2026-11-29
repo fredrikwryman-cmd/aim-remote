@@ -565,9 +565,15 @@ final class CastValidityTests: XCTestCase {
         engine.report(devices: [device])
         engine.usable(device: device)
 
+        // En statusförfrågan kräver en mediesession, annars är den ogiltig.
+        service.refreshStatus()
+        XCTAssertFalse(service.awaitingStatus, "Utan mediesession ställs ingen fråga.")
+        service.load(CastTestView.sources[0])
+
         service.refreshStatus()
         XCTAssertTrue(service.awaitingStatus)
         let first = service.lastSent?.id
+        XCTAssertNotNil(first)
 
         // Fler förfrågningar under väntan ska inte skickas: i den fysiska
         // körningen avbröt de varandra en gång per sekund.
@@ -582,6 +588,31 @@ final class CastValidityTests: XCTestCase {
         XCTAssertNotEqual(service.lastSent?.id, first)
     }
 
+    func testNoStatusRequestWithoutAMediaSession() {
+        let engine = ValidityEngine()
+        let service = CastService(engine: engine, enabled: true, schedule: { _, _ in })
+        service.start()
+        engine.report(devices: [device])
+        engine.usable(device: device)
+
+        // Det här var källan till felkod 4 i den fysiska rapporten: en
+        // statusförfrågan efter att strömmen stoppats.
+        service.refreshStatus()
+        XCTAssertNil(service.lastSent, "Ingen förfrågan utan mediesession.")
+
+        service.load(CastTestView.sources[0])
+        engine.publish(CastPlayback(state: .playing, position: 1, duration: 60, volume: 0.2))
+        service.refreshStatus()
+        XCTAssertNotNil(service.lastSent)
+
+        // Strömmen tar slut: mediesessionen är borta igen.
+        engine.publish(CastPlayback(state: .idle, idleReason: .finished))
+        let before = service.lastSent?.id
+        service.refreshStatus()
+        XCTAssertEqual(service.lastSent?.id, before,
+                       "Efter att strömmen tagit slut finns ingen mediesession att fråga.")
+    }
+
     func testAFailedStatusRequestReleasesTheGate() {
         let engine = ValidityEngine()
         let service = CastService(engine: engine, enabled: true, schedule: { _, _ in })
@@ -589,7 +620,10 @@ final class CastValidityTests: XCTestCase {
         engine.report(devices: [device])
         engine.usable(device: device)
 
+        service.load(CastTestView.sources[0])
         service.refreshStatus()
+        XCTAssertTrue(service.awaitingStatus, "Förfrågan ska vara i luften.")
+
         engine.abort(service.lastSent?.id)
         XCTAssertFalse(service.awaitingStatus,
                        "En avbruten förfrågan får inte låsa grinden för alltid.")

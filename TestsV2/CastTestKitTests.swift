@@ -763,7 +763,9 @@ final class CastTestKitTests: XCTestCase {
                 + "som glider förbi räcker inte.")
         }
         XCTAssertTrue(title.contains("hemskärmen"))
-        XCTAssertTrue(body.contains("20 sekunder"))
+        XCTAssertTrue(title.contains("20 sekunder"), "Instruktionen ska säga hur länge.")
+        XCTAssertTrue(body.contains("ÅTERVÄND NU"), "Påminnelsen ska nämnas.")
+        XCTAssertTrue(body.contains("15 och 35"), "Det accepterade intervallet ska stå.")
         XCTAssertTrue(body.contains("hoppa över"))
         // Uteblivet manuellt moment är inte ett funktionsfel.
         XCTAssertEqual(background.timeoutStatus?(), .manual)

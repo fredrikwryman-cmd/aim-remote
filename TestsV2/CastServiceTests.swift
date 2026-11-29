@@ -292,6 +292,17 @@ final class CastServiceTests: XCTestCase {
         XCTAssertEqual(service.playback.position, 41.25, accuracy: 0.001)
         XCTAssertEqual(service.playback.duration, 120, accuracy: 0.001)
 
+        // Utan mediesession är en statusförfrågan ogiltig och svarar felkod 4
+        // (GCKErrorCodeInvalidRequest). Den ställs inte.
+        service.refreshStatus()
+        XCTAssertEqual(engine.refreshCalls, 0)
+
+        // Med något laddat går den fram.
+        service.load(CastMediaSource(id: "mp4",
+                                     title: "Testklipp",
+                                     url: URL(string: "https://example.org/klipp.mp4")!,
+                                     contentType: "video/mp4",
+                                     isLive: false))
         service.refreshStatus()
         XCTAssertEqual(engine.refreshCalls, 1)
 
