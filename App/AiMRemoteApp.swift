@@ -25,7 +25,19 @@ struct AiMRemoteApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
+                #if CAST_TESTVIEW
+                // V2-designen är appens gränssnitt i V2-målet. Den stabila
+                // appen står kvar på v1 tills den nya designen är verifierad
+                // på telefonen, så att det alltid finns en app som fungerar.
+                TRV2Root(connection: connection,
+                         player: castDelegate.localPlayer,
+                         handoff: castDelegate.handoff,
+                         browser: castDelegate.browser,
+                         cast: castDelegate.cast,
+                         onOpenCastTools: { castTestViewOpen = true })
+                #else
                 RemoteRoot(connection: connection, appearanceRaw: $appearanceRaw)
+                #endif
                 if !onboarded {
                     // R01 visas bara vid första start och är alltid mörk.
                     StartView {

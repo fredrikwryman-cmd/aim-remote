@@ -1,10 +1,10 @@
 import SwiftUI
 
-// Komponenterna i SPEC §3: TRKey, TRPrimaryKey, TRPowerKey och TRRocker.
+// Komponenterna i SPEC §3: TRV2Key, TRPrimaryKey, TRPowerKey och TRV2Rocker.
 // Styrringen ligger i TRV2Pad.swift.
 
 /// Tangent med ytan i §1 och trycket i §2. Ikon 20 till 22, valfri höjd.
-struct TRKey<Label: View>: View {
+struct TRV2Key<Label: View>: View {
     var height: CGFloat = TRV2.Size.utilKey
     /// Pill i stället för radie 18. Används av mediaraden och vippor.
     var pill: Bool = false
@@ -40,7 +40,7 @@ struct TRKey<Label: View>: View {
     }
 }
 
-extension TRKey where Label == TRKeyIcon {
+extension TRV2Key where Label == TRV2KeyIcon {
     /// Tangent med en systemsymbol, 20 till 22 enligt facit.
     init(symbol: String,
          size: CGFloat = 21,
@@ -51,12 +51,12 @@ extension TRKey where Label == TRKeyIcon {
          onPress: @escaping () -> Void) {
         self.init(height: height, pill: pill, enabled: enabled,
                   repeats: repeats, onPress: onPress) {
-            TRKeyIcon(symbol: symbol, size: size)
+            TRV2KeyIcon(symbol: symbol, size: size)
         }
     }
 }
 
-struct TRKeyIcon: View {
+struct TRV2KeyIcon: View {
     let symbol: String
     var size: CGFloat = 21
 
@@ -94,7 +94,7 @@ struct TRPrimaryKey: View {
     }
 }
 
-/// TRKey med strömsymbolen i rött och röd glöd. Röd är enda stället där
+/// TRV2Key med strömsymbolen i rött och röd glöd. Röd är enda stället där
 /// strömsymbolen får färg: den betyder inte fel här, den ÄR strömknappen.
 struct TRPowerKey: View {
     var size: CGFloat = TRV2.Size.power
@@ -129,7 +129,7 @@ struct TRPowerKey: View {
 /// Ett stycke som tippar 3 grader kring mittaxeln åt tryckt sida. Två
 /// träffytor, vänster och höger halva ända till mitten. Etiketten ligger
 /// centrerad ovanpå och är inte träffbar. Inga synliga segment.
-struct TRRocker: View {
+struct TRV2Rocker: View {
     var label: String
     var leftSymbol: String
     var rightSymbol: String
