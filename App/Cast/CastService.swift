@@ -205,6 +205,30 @@ final class CastService: ObservableObject {
         requestConfirmed(id) || requestFailed(id)
     }
 
+    /// Mottagarens volym, men bara om beskedet kommit in EFTER de angivna
+    /// räknarvärdena.
+    ///
+    /// Två oberoende kanaler, båda från mottagaren:
+    /// 1. `didReceiveDeviceVolume`, mottagarens egen volymrapport.
+    /// 2. En ny mediestatus, vars volym läses ur sessionens
+    ///    `currentDeviceVolume`.
+    ///
+    /// Direktiv 03H: moment 34 hade bara den första kanalen, och i den
+    /// fullständiga sekvensen körs volymgruppen utan mediesession — då går
+    /// det inte att be om status, och uteblir den enda callbacken finns
+    /// ingenting att falla tillbaka på. Ingen av kanalerna är ett lokalt
+    /// antagande, så att godta båda sänker inte kravet.
+    func freshVolume(sinceVolumeReports: Int,
+                     sinceMediaReports: Int) -> (volume: Float, muted: Bool)? {
+        if volumeReports > sinceVolumeReports, let reportedVolume {
+            return (reportedVolume, reportedMuted ?? playback.muted)
+        }
+        if mediaStatusReports > sinceMediaReports {
+            return (playback.volume, playback.muted)
+        }
+        return nil
+    }
+
     /// Felkoden för just den begäran, eller nil när den inte föll. Momenten
     /// redovisar den i stället för tjänstens globala `failure`, som kan bära
     /// ett fel från ett helt annat kommando.
@@ -530,6 +554,23 @@ final class CastService: ObservableObject {
     /// gick att skriva.
     func note(_ text: String, code: Int? = nil) {
         record(text, code: code)
+    }
+
+    /// Loggrader från en viss tidpunkt och framåt. Rapporten tar bara med
+    /// den aktuella körningens rader: loggen rymmer 400 och kan därför bära
+    /// flera körningar, vilket gjorde en exporterad rapport svår att läsa och
+    /// lätt att missförstå.
+    ///
+    /// Filtrerar på tid och inte på index, eftersom loggen trimmas framifrån
+    /// när den blir full och index då flyttar sig.
+    func log(since start: Date?) -> [CastLogLine] {
+        guard let start else { return log }
+        return log.filter { $0.date >= start }
+    }
+
+    func transitions(since start: Date?) -> [CastLogLine] {
+        guard let start else { return transitions }
+        return transitions.filter { $0.date >= start }
     }
 
     /// Loggen som text, äldst först, avsedd att läsas, kopieras och klistras

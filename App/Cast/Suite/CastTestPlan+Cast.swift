@@ -719,7 +719,54 @@ extension CastTestPlan {
         let service = input.service
         let suite = input.suite
 
-        return [
+        var checks: [CastCheck] = []
+
+        // Volymgruppen måste ha en mediesession.
+        //
+        // Direktiv 03H, grundorsaken till att moment 34 föll: i den
+        // fullständiga sekvensen kommer volymgruppen efter både MP4- och
+        // HLS-stoppet. Utan mediesession är en statusförfrågan ogiltig och
+        // avstängd, mediestatusräknaren står still, och enda beviset för att
+        // mottagaren ändrade volymen är en enda oombedd callback — som inte
+        // går att be om igen om den uteblir.
+        //
+        // Med något som spelar finns båda kanalerna, och sviten kan fråga.
+        if let long = input.longSource {
+            checks.append(CastCheck(
+                id: "V0",
+                group: Group.volume,
+                title: "Mediesession för volymtestet",
+                expected: "något spelar, så att mottagaren går att fråga om sin volym",
+                dependsOn: ["10"],
+                timeout: 45,
+                skipWhen: {
+                    service.mediaLoaded && service.playback.state == .playing
+                        ? "Något spelar redan."
+                        : nil
+                },
+                failWhen: {
+                    service.requestFailed(suite.loadRequestID)
+                        ? "Laddningen föll: \(service.requestSummary(suite.loadRequestID))"
+                        : nil
+                },
+                start: {
+                    service.load(long)
+                    suite.loadRequestID = service.lastSent?.id
+                },
+                satisfied: {
+                    service.requestConfirmed(suite.loadRequestID)
+                        && service.playback.state == .playing
+                },
+                observe: {
+                    "\(service.playback.state.rawValue) · mediesession: "
+                        + (service.mediaLoaded ? "ja" : "nej")
+                },
+                evidence: input.correlatedEvidence { suite.loadRequestID },
+                pollInterval: 4
+            ))
+        }
+
+        checks.append(contentsOf: [
             CastCheck(
                 id: "30",
                 group: Group.volume,
@@ -764,6 +811,7 @@ extension CastTestPlan {
                         : min(original + volumeStep, volumeCeiling)
                     suite.volumeTarget = target
                     suite.volumeReportsAtSend = service.volumeReports
+                    suite.mediaReportsAtVolume = service.mediaStatusReports
                     service.setVolume(target)
                     suite.volumeRequestID = service.lastSent?.id
                 },
@@ -795,9 +843,12 @@ extension CastTestPlan {
                           let target = suite.volumeTarget else { return false }
                     // Rätt begäran, i nuvarande session.
                     guard service.requestConfirmed(suite.volumeRequestID) else { return false }
-                    // En NY rapport från mottagaren, inte den förra.
-                    guard service.volumeReports > suite.volumeReportsAtSend else { return false }
-                    guard let reported = service.reportedVolume else { return false }
+                    // Ett NYTT besked från mottagaren, inte det förra. Antingen
+                    // dess egen volymrapport eller en ny mediestatus.
+                    guard let fresh = service.freshVolume(
+                        sinceVolumeReports: suite.volumeReportsAtSend,
+                        sinceMediaReports: suite.mediaReportsAtVolume) else { return false }
+                    let reported = fresh.volume
                     // Måste gå att skilja från utgångsvärdet. Det var exakt
                     // det här som saknades: en oförändrad volym godkändes.
                     guard abs(reported - baseline) >= volumeMinimumChange else { return false }
@@ -818,6 +869,9 @@ extension CastTestPlan {
                                   service.requestSummary(suite.volumeRequestID))
                 },
                 evidence: input.correlatedEvidence { suite.volumeRequestID },
+                // Med mediesession går det att BE om status i stället för att
+                // hoppas på en oombedd callback. Det är hela poängen med V0.
+                poll: { service.refreshStatus() },
                 pollInterval: 4
             ),
             // Beroendet på 32 är avgörande: i den fysiska körningen skickades
@@ -834,6 +888,7 @@ extension CastTestPlan {
                 start: {
                     guard let original = suite.originalVolume else { return }
                     suite.restoreReportsAtSend = service.volumeReports
+                    suite.mediaReportsAtRestore = service.mediaStatusReports
                     service.setVolume(original)
                     suite.restoreRequestID = service.lastSent?.id
                 },
@@ -861,11 +916,11 @@ extension CastTestPlan {
                 satisfied: {
                     guard let original = suite.originalVolume else { return false }
                     guard service.requestConfirmed(suite.restoreRequestID) else { return false }
-                    guard service.volumeReports > suite.restoreReportsAtSend else { return false }
-                    guard let reported = service.reportedVolume else { return false }
-                    guard abs(reported - original) <= volumeTolerance else { return false }
-                    let mute = service.reportedMuted ?? service.playback.muted
-                    guard mute == (suite.originalMuted ?? mute) else { return false }
+                    guard let fresh = service.freshVolume(
+                        sinceVolumeReports: suite.restoreReportsAtSend,
+                        sinceMediaReports: suite.mediaReportsAtRestore) else { return false }
+                    guard abs(fresh.volume - original) <= volumeTolerance else { return false }
+                    guard fresh.muted == (suite.originalMuted ?? fresh.muted) else { return false }
                     suite.volumeRestored = true
                     return true
                 },
@@ -877,9 +932,12 @@ extension CastTestPlan {
                            service.requestSummary(suite.restoreRequestID))
                 },
                 evidence: input.correlatedEvidence { suite.restoreRequestID },
+                poll: { service.refreshStatus() },
                 pollInterval: 4
             )
-        ]
+        ])
+
+        return checks
     }
 
     // MARK: - F. Session
@@ -1344,14 +1402,17 @@ extension CastTestPlan {
                 start: {
                     guard let original = suite.originalVolume else { return }
                     suite.restoreReportsAtSend = service.volumeReports
+                    suite.mediaReportsAtRestore = service.mediaStatusReports
                     service.setVolume(original)
                     suite.restoreRequestID = service.lastSent?.id
                 },
                 satisfied: {
                     guard let original = suite.originalVolume else { return true }
                     guard service.requestConfirmed(suite.restoreRequestID) else { return false }
-                    guard let reported = service.reportedVolume else { return false }
-                    if abs(reported - original) <= volumeTolerance {
+                    guard let fresh = service.freshVolume(
+                        sinceVolumeReports: suite.restoreReportsAtSend,
+                        sinceMediaReports: suite.mediaReportsAtRestore) else { return false }
+                    if abs(fresh.volume - original) <= volumeTolerance {
                         suite.volumeRestored = true
                         return true
                     }
@@ -1433,11 +1494,11 @@ extension CastTestPlan {
                     + mp4Group(input) + hlsGroup(input),
                 teardown: teardown)
         case .volume:
+            // Volymgruppen laddar sin egen mediesession i V0, sa inga
+            // MP4-moment behövs här.
             return CastTestPlan(
                 name: "Volym",
-                checks: initialisation(input) + connection(input)
-                    + mp4Group(input).filter { ["11", "12", "13"].contains($0.id) }
-                    + volumeGroup(input),
+                checks: initialisation(input) + connection(input) + volumeGroup(input),
                 teardown: teardown)
         case .background:
             // Bakgrundsgruppen laddar sin egen långa källa, så inga

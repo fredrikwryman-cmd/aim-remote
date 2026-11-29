@@ -58,6 +58,9 @@ struct CastTestReportData: Codable, Equatable {
     var backgroundAccepted: Bool
     var notificationAuthorization: String
     var notificationScheduled: Bool
+    /// Var paminnelsen stod nar rapporten byggdes. Skild fran behorigheten:
+    /// "inte lagd an" ar inte samma sak som "misslyckades".
+    var reminderState: String
 
     /// Varför uppspelningen är idle, när den är det.
     var playbackState: String
@@ -164,6 +167,7 @@ enum CastTestReport {
             backgroundAccepted: coach.elapsedAccepted,
             notificationAuthorization: coach.authorization.label,
             notificationScheduled: coach.notificationScheduled,
+            reminderState: coach.reminderNote,
             playbackState: service.playback.state.rawValue,
             idleReason: service.playback.state == .idle
                 ? "\(service.playback.idleReason.rawValue) · \(service.playback.idleReason.label)"
@@ -171,9 +175,11 @@ enum CastTestReport {
             firstFailure: failure,
             manualPoints: manualPoints,
             restoration: restoration,
-            transitions: scrub(service.transitions),
+            // Bara den här körningens rader. Loggen rymmer 400 och kan bära
+            // flera körningar; en exporterad rapport ska handla om en.
+            transitions: scrub(service.transitions(since: runner.startedAt)),
             reconnectAttempts: service.reconnectAttempts,
-            diagnostics: scrub(service.log)
+            diagnostics: scrub(service.log(since: runner.startedAt))
         )
     }
 
@@ -272,7 +278,7 @@ enum CastTestReport {
             + " |")
         out.append("| Inom 15–35 s | \(data.backgroundAccepted ? "ja" : "nej") |")
         out.append("| Notisbehörighet | \(data.notificationAuthorization) |")
-        out.append("| Påminnelse lagd | \(data.notificationScheduled ? "ja" : "nej") |")
+        out.append("| Påminnelse | \(data.reminderState) |")
         out.append("")
 
         let c = data.counts

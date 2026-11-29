@@ -165,6 +165,10 @@ final class CastSuiteContext {
     var volumeReportsAtSend = 0
     var restoreRequestID: Int?
     var restoreReportsAtSend = 0
+    /// Mediestatusräknarna när volymkommandona skickades. Den andra
+    /// beviskanalen för att mottagaren verkligen ändrade volymen.
+    var mediaReportsAtVolume = 0
+    var mediaReportsAtRestore = 0
 
     var seekRequestID: Int?
     var seekFromPosition: Double = 0
@@ -244,6 +248,8 @@ final class CastSuiteContext {
         volumeReportsAtSend = 0
         restoreRequestID = nil
         restoreReportsAtSend = 0
+        mediaReportsAtVolume = 0
+        mediaReportsAtRestore = 0
         seekRequestID = nil
         seekFromPosition = 0
         mediaReportsAtSeek = 0
