@@ -271,11 +271,16 @@ struct CastRequestUpdate: Equatable {
     var id: Int
     var kind: String
     var outcome: Outcome
+    /// Sessionen begäran skickades i. En bekräftelse som kommer in efter att
+    /// sessionen bytts säger ingenting om den nya sessionen, och ett
+    /// testmoment får inte godkännas på den.
+    var sessionID: String?
 
-    init(id: Int, kind: String, outcome: Outcome) {
+    init(id: Int, kind: String, outcome: Outcome, sessionID: String? = nil) {
         self.id = id
         self.kind = kind
         self.outcome = outcome
+        self.sessionID = sessionID
     }
 
     /// Raden som hamnar i loggen.
@@ -306,6 +311,21 @@ struct CastRequestUpdate: Equatable {
         if case let .failed(value) = outcome { return value }
         return nil
     }
+}
+
+/// Vad mottagaren själv har rapporterat. Skiljer färsk återkoppling från ett
+/// cachat eller lokalt satt värde, vilket är hela grunden för att ett
+/// testmoment ska kunna bevisa något.
+///
+/// Direktiv 03F: volymtestet godkändes på en oförändrad volym, och
+/// seek-momenten godkändes på en position som ännu inte hade uppdaterats.
+/// Båda berodde på att det inte gick att se skillnad på "mottagaren säger
+/// det här nu" och "så här stod det sist".
+enum CastReceiverUpdate: Equatable {
+    /// `GCKRemoteMediaClientListener didUpdateMediaStatus`.
+    case mediaStatus
+    /// `GCKSessionManagerListener session:didReceiveDeviceVolume:muted:`.
+    case deviceVolume(volume: Float, muted: Bool)
 }
 
 /// Hur HLS-segmenten är paketerade. Motsvarar GCKHLSVideoSegmentFormat i

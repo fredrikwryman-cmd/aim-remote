@@ -45,20 +45,27 @@ final class CastTestController: ObservableObject {
 
     var isRunning: Bool { runner?.isRunning ?? false }
 
-    func run() {
+    /// Vilket läge som kördes senast.
+    @Published private(set) var mode: CastTestMode = .full
+
+    /// Instruktionen som väntar på produktägaren, om någon.
+    var pendingPrompt: CastTestRunner.Prompt? { runner?.pendingPrompt }
+
+    func run(_ mode: CastTestMode = .full) {
         guard !isRunning else { return }
+        self.mode = mode
         context.reset()
         probe.start()
 
         let box = RunnerBox()
         let remote = self.remote ?? CastNoRemote()
-        let plan = CastTestPlan.cast(service: service,
-                                     context: context,
-                                     network: probe,
-                                     remote: remote,
-                                     sources: sources,
-                                     build: build,
-                                     validateReport: { [weak self] in
+        let input = CastTestPlan.Inputs(service: service,
+                                        suite: context,
+                                        network: probe,
+                                        remote: remote,
+                                        sources: sources,
+                                        build: build,
+                                        validateReport: { [weak self] in
             guard let self, let runner = box.runner else {
                 return (false, "ingen körning att rapportera")
             }
@@ -74,7 +81,7 @@ final class CastTestController: ObservableObject {
             return (true, "Markdown \(markdown.count) tecken · JSON kodar och avkodar")
         })
 
-        let runner = CastTestRunner(plan: plan)
+        let runner = CastTestRunner(plan: CastTestPlan.plan(mode, input))
         runner.onChange = { [weak self] in
             self?.revision += 1
         }
@@ -110,11 +117,30 @@ final class CastTestController: ObservableObject {
     func applicationDidEnterBackground() {
         guard isRunning else { return }
         context.backgroundVisited = true
+        // Positionen fångas här och inte när instruktionen visades.
+        // Produktägaren läser instruktionen, bestämmer sig och trycker hem —
+        // och under den tiden rullar filmen vidare. Jämförelsen ska göras
+        // mot läget i det ögonblick han faktiskt lämnade appen.
+        if context.backgroundPosition <= 0 {
+            context.backgroundPosition = service.playback.position
+        }
     }
 
     func applicationWillEnterForeground() {
         guard isRunning else { return }
         service.refreshStatus()
+        pulse()
+    }
+
+    /// Produktägaren har läst instruktionen.
+    func acknowledgePrompt() {
+        runner?.acknowledgePrompt()
+        pulse()
+    }
+
+    /// Produktägaren hoppar över momentet.
+    func skipPrompt() {
+        runner?.skipPrompt()
         pulse()
     }
 

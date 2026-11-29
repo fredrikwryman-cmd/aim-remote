@@ -609,14 +609,15 @@ final class CastTestKitTests: XCTestCase {
     private func castPlan(service: CastService,
                           context: CastSuiteContext,
                           probe: Probe,
-                          remote: Remote) -> CastTestPlan {
-        CastTestPlan.cast(service: service,
-                          context: context,
-                          network: probe,
-                          remote: remote,
-                          sources: CastTestView.sources,
-                          build: build,
-                          validateReport: { (true, "provad separat") })
+                          remote: Remote,
+                          mode: CastTestMode = .full) -> CastTestPlan {
+        CastTestPlan.plan(mode, CastTestPlan.Inputs(service: service,
+                                                    suite: context,
+                                                    network: probe,
+                                                    remote: remote,
+                                                    sources: CastTestView.sources,
+                                                    build: build,
+                                                    validateReport: { (true, "provad separat") }))
     }
 
     private func isolatedContext() -> CastSuiteContext {
@@ -633,16 +634,17 @@ final class CastTestKitTests: XCTestCase {
                             probe: Probe(), remote: Remote())
         let ids = Set(plan.allIDs)
 
-        // 01 till 48, utom 28 som är uppdelat i 28a, 28b och 28c.
+        // 01 till 48, utom 28 som är uppdelat: 28a paus, 28b återupptagning,
+        // 28c sökning och 28d verifiering av sökningen.
         for number in 1...48 where number != 28 {
             let id = String(format: "%02d", number)
             XCTAssertTrue(ids.contains(id), "Moment \(id) saknas i sviten.")
         }
-        for id in ["28a", "28b", "28c"] {
+        for id in ["28a", "28b", "28c", "28d"] {
             XCTAssertTrue(ids.contains(id), "Moment \(id) saknas i sviten.")
         }
-        // Bakgrundsmomenten som avsnitt 4 kräver.
-        for id in ["B1", "B2", "B3"] {
+        // Bakgrundsmomenten, med B0 som säkrar tillräcklig speltid.
+        for id in ["B0", "B1", "B2", "B3"] {
             XCTAssertTrue(ids.contains(id), "Bakgrundsmoment \(id) saknas.")
         }
         XCTAssertEqual(plan.teardown.map(\.id), ["44", "45", "46", "47", "48"])
@@ -744,25 +746,87 @@ final class CastTestKitTests: XCTestCase {
         guard let background = plan.checks.first(where: { $0.id == "B1" }) else {
             return XCTFail("Bakgrundsmomentet B1 saknas i sviten.")
         }
-        guard case let .manual(instruction) = background.kind else {
-            return XCTFail("Bakgrundsmomentet måste vara manuellt: motorn kan inte "
-                + "lägga appen i bakgrunden själv.")
+        guard case let .prompt(title, body) = background.kind else {
+            return XCTFail("Bakgrundsmomentet måste stanna och vänta på en bekräftelse: "
+                + "motorn kan inte lägga appen i bakgrunden själv, och en loggrad "
+                + "som glider förbi räcker inte.")
         }
-        XCTAssertTrue(instruction.contains("Tryck hem"))
+        XCTAssertTrue(title.contains("hemskärmen"))
+        XCTAssertTrue(body.contains("20 sekunder"))
+        XCTAssertTrue(body.contains("hoppa över"))
+        // Uteblivet manuellt moment är inte ett funktionsfel.
+        XCTAssertEqual(background.timeoutStatus?(), .manual)
     }
 
-    func testTheBackgroundVerificationIsSkippedWhenNothingWasPlaying() {
+    /// Lämnade produktägaren aldrig appen är det INTE ett funktionsfel i
+    /// Cast-sessionen. Det var precis vad den fysiska körningen redovisade.
+    func testAnUnperformedBackgroundMomentIsNotReportedAsAFunctionalFault() {
         let kit = KitEngine()
         let service = CastService(engine: kit, enabled: true, schedule: { _, _ in })
         let context = isolatedContext()
         let plan = castPlan(service: service, context: context, probe: Probe(), remote: Remote())
         let check = plan.checks.first { $0.id == "B2" }
 
+        context.backgroundVisited = false
+        XCTAssertEqual(check?.timeoutStatus?(), .manual,
+                       "Momentet utfördes inte: MANUAL, inte FAIL.")
+
+        // Gjorde han det, men sessionen föll, ÄR det ett fel.
+        context.backgroundVisited = true
+        XCTAssertEqual(check?.timeoutStatus?(), .fail)
+    }
+
+    func testTheBackgroundComparisonIsSkippedWhenThePositionWasNeverRead() {
+        let kit = KitEngine()
+        let service = CastService(engine: kit, enabled: true, schedule: { _, _ in })
+        let context = isolatedContext()
+        let plan = castPlan(service: service, context: context, probe: Probe(), remote: Remote())
+        let check = plan.checks.first { $0.id == "B3" }
+
         context.backgroundPosition = 0
-        XCTAssertNotNil(check?.skipWhen?(), "Utan uppspelning går momentet inte att mäta.")
+        XCTAssertNotNil(check?.skipWhen?(), "Utan en position att jämföra mot går det inte.")
 
         context.backgroundPosition = 12
         XCTAssertNil(check?.skipWhen?())
+    }
+
+    func testEveryTargetedModeReusesTheSameChecks() {
+        let kit = KitEngine()
+        let service = CastService(engine: kit, enabled: true, schedule: { _, _ in })
+        let full = castPlan(service: service, context: isolatedContext(),
+                            probe: Probe(), remote: Remote(), mode: .full)
+        let fullIDs = Set(full.allIDs)
+
+        for mode in CastTestMode.allCases where mode != .full {
+            let plan = castPlan(service: service, context: isolatedContext(),
+                                probe: Probe(), remote: Remote(), mode: mode)
+            XCTAssertFalse(plan.checks.isEmpty, "\(mode.rawValue) saknar moment.")
+            if mode == .guided { continue }
+            // Inget riktat läge får hitta på egna moment: de ska vara samma
+            // moment som den fullständiga körningen använder.
+            for id in plan.checks.map(\.id) {
+                XCTAssertTrue(fullIDs.contains(id),
+                              "\(mode.rawValue) har ett eget moment \(id).")
+            }
+        }
+    }
+
+    func testTheGuidedMomentsAreMarkedAsTheOwnersObservationNotAsPass() {
+        let kit = KitEngine()
+        let service = CastService(engine: kit, enabled: true, schedule: { _, _ in })
+        let plan = castPlan(service: service, context: isolatedContext(),
+                            probe: Probe(), remote: Remote(), mode: .guided)
+
+        XCTAssertEqual(plan.checks.count, 6)
+        for check in plan.checks {
+            guard case .prompt = check.kind else {
+                return XCTFail("\(check.id) ska vara ett guidat moment.")
+            }
+            XCTAssertEqual(check.acknowledgedStatus, .manual,
+                           "\(check.id): en bekräftelse från produktägaren är en "
+                            + "iakttagelse, inte ett maskinmätt godkänt.")
+            XCTAssertEqual(check.timeoutStatus?(), .manual)
+        }
     }
 
     // MARK: - Parallell funktionalitet
@@ -807,19 +871,35 @@ final class CastTestKitTests: XCTestCase {
         // Hög utgångsvolym: sviten sänker.
         context.originalVolume = 0.8
         change?.start?()
-        XCTAssertEqual(context.volumeTarget ?? 0, 0.75, accuracy: 0.001)
+        XCTAssertEqual(context.volumeTarget ?? 0, 0.70, accuracy: 0.001)
 
         // Låg utgångsvolym: sviten höjer, men bara en liten bit.
         context.originalVolume = 0.02
         change?.start?()
-        XCTAssertEqual(context.volumeTarget ?? 0, 0.07, accuracy: 0.001)
+        XCTAssertEqual(context.volumeTarget ?? 0, 0.12, accuracy: 0.001)
 
-        // Aldrig över 0,30.
-        for start in stride(from: Float(0), through: 0.1, by: 0.01) {
+        // Aldrig över taket, vilken utgångsvolym som helst.
+        for start in stride(from: Float(0), through: 1.0, by: 0.05) {
             context.originalVolume = start
             change?.start?()
-            XCTAssertLessThanOrEqual(context.volumeTarget ?? 1, 0.30)
+            let target = context.volumeTarget ?? -1
+            XCTAssertLessThanOrEqual(target, max(start, CastTestPlan.volumeCeiling),
+                                     "Volymen får aldrig höjas över taket.")
+            // Förändringen måste alltid gå att skilja från utgångsvärdet.
+            XCTAssertGreaterThanOrEqual(abs(target - start),
+                                        CastTestPlan.volumeMinimumChange,
+                                        "Ändringen måste gå att skilja från baslinjen.")
         }
+    }
+
+    /// Kärnan i direktiv 03F: toleransen måste vara mindre än förändringen,
+    /// annars godkänns en oförändrad volym.
+    func testTheVolumeToleranceIsSmallerThanTheChangeItVerifies() {
+        XCTAssertLessThan(CastTestPlan.volumeTolerance, CastTestPlan.volumeStep,
+                          "En tolerans större än förändringen godkänner en oförändrad volym.")
+        XCTAssertLessThan(CastTestPlan.volumeMinimumChange, CastTestPlan.volumeStep)
+        XCTAssertLessThan(CastTestPlan.seekTolerance, CastTestPlan.seekMinimumMove,
+                          "Samma sak för sökningen: toleransen måste vara mindre än flytten.")
     }
 
     func testTheTeardownRestoresTheVolumeItSaved() {

@@ -46,6 +46,9 @@ final class GoogleCastEngine: NSObject, CastEngine {
     /// Begäran-id till vad begäran var, så att svaret går att namnge i
     /// loggen. GCKRequestDelegate får bara tillbaka GCKRequest.
     private var requestKinds: [Int: String] = [:]
+    /// Vilken session varje begäran skickades i, så ett sent svar inte kan
+    /// tas som bevis för något i en annan session.
+    private var requestSessions: [Int: String?] = [:]
 
     // MARK: - Beredskap
 
@@ -263,10 +266,13 @@ final class GoogleCastEngine: NSObject, CastEngine {
         track(session.setDeviceVolume(volume), kind: "volume")
     }
 
+    /// Ber mottagaren om färsk status. Publicerar INGET synkront: det
+    /// cachade `mediaStatus` är just det föråldrade värde som fick
+    /// seek-momenten att godkännas innan sökningen ens hade bekräftats.
+    /// Svaret kommer via `remoteMediaClient(_:didUpdate:)`.
     func refreshStatus() {
         guard let client = mediaClient else { return }
         track(client.requestStatus(), kind: "status")
-        publishPlayback(client.mediaStatus, from: client)
     }
 
     /// Kopplar svaret till begäran och rapporterar att den gick ut. Utan det
@@ -274,13 +280,23 @@ final class GoogleCastEngine: NSObject, CastEngine {
     private func track(_ request: GCKRequest, kind: String) {
         let id = Int(request.requestID)
         requestKinds[id] = kind
+        requestSessions[id] = sessionID
         request.delegate = self
-        delegate?.castEngine(self, didUpdateRequest: CastRequestUpdate(id: id, kind: kind, outcome: .sent))
+        delegate?.castEngine(self,
+                             didUpdateRequest: CastRequestUpdate(id: id,
+                                                                 kind: kind,
+                                                                 outcome: .sent,
+                                                                 sessionID: sessionID))
     }
 
-    private func kind(of request: GCKRequest) -> (id: Int, kind: String) {
+    private func kind(of request: GCKRequest) -> (id: Int, kind: String, session: String?) {
         let id = Int(request.requestID)
-        return (id, requestKinds[id] ?? "begäran")
+        return (id, requestKinds[id] ?? "begäran", requestSessions[id] ?? nil)
+    }
+
+    private func forget(_ id: Int) {
+        requestKinds[id] = nil
+        requestSessions[id] = nil
     }
 
     fileprivate func publishPlayback(_ status: GCKMediaStatus?, from client: GCKRemoteMediaClient) {
@@ -345,6 +361,7 @@ final class GoogleCastEngine: NSObject, CastEngine {
         mediaClient?.remove(self)
         mediaClient = nil
         requestKinds = [:]
+        requestSessions = [:]
         sessionID = nil
         sessionOrigin = nil
         publishReadiness()
@@ -414,6 +431,10 @@ extension GoogleCastEngine: GCKSessionManagerListener {
                         session: GCKSession,
                         didReceiveDeviceVolume volume: Float,
                         muted: Bool) {
+        // Mottagarens egen volymrapport. Den, och bara den, duger som bevis
+        // för att en volymändring gick fram.
+        delegate?.castEngine(self,
+                             didReceiveFromReceiver: .deviceVolume(volume: volume, muted: muted))
         guard let client = mediaClient else { return }
         publishPlayback(client.mediaStatus, from: client)
     }
@@ -423,6 +444,9 @@ extension GoogleCastEngine: GCKSessionManagerListener {
 
 extension GoogleCastEngine: GCKRemoteMediaClientListener {
     func remoteMediaClient(_ client: GCKRemoteMediaClient, didUpdate mediaStatus: GCKMediaStatus?) {
+        // Färsk mediestatus från mottagaren. Räknas ovanför, så ett moment
+        // kan kräva en NY rapport och inte nöja sig med den förra.
+        delegate?.castEngine(self, didReceiveFromReceiver: .mediaStatus)
         publishPlayback(mediaStatus, from: client)
     }
 }
@@ -432,30 +456,33 @@ extension GoogleCastEngine: GCKRemoteMediaClientListener {
 extension GoogleCastEngine: GCKRequestDelegate {
     func requestDidComplete(_ request: GCKRequest) {
         let found = kind(of: request)
-        requestKinds[found.id] = nil
+        forget(found.id)
         delegate?.castEngine(self,
                              didUpdateRequest: CastRequestUpdate(id: found.id,
                                                                  kind: found.kind,
-                                                                 outcome: .completed))
+                                                                 outcome: .completed,
+                                                                 sessionID: found.session))
     }
 
     func request(_ request: GCKRequest, didFailWithError error: GCKError) {
         let found = kind(of: request)
-        requestKinds[found.id] = nil
+        forget(found.id)
         let failure = Self.describe(error)
         delegate?.castEngine(self,
                              didUpdateRequest: CastRequestUpdate(id: found.id,
                                                                  kind: found.kind,
-                                                                 outcome: .failed(failure)))
+                                                                 outcome: .failed(failure),
+                                                                 sessionID: found.session))
         delegate?.castEngine(self, didFail: failure)
     }
 
     func request(_ request: GCKRequest, didAbortWith abortReason: GCKRequestAbortReason) {
         let found = kind(of: request)
-        requestKinds[found.id] = nil
+        forget(found.id)
         delegate?.castEngine(self,
                              didUpdateRequest: CastRequestUpdate(id: found.id,
                                                                  kind: found.kind,
-                                                                 outcome: .aborted(reason: abortReason.rawValue)))
+                                                                 outcome: .aborted(reason: abortReason.rawValue),
+                                                                 sessionID: found.session))
     }
 }

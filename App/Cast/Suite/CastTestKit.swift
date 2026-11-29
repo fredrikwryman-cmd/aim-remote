@@ -95,6 +95,15 @@ struct CastCheck {
         case manual(String)
         /// Hoppas över, med skälet utskrivet.
         case skip(String)
+        /// Stannar och visar en instruktion mitt på skärmen. Sviten går inte
+        /// vidare förrän produktägaren uttryckligen bekräftar att han läst
+        /// den, eller hoppar över momentet.
+        ///
+        /// Direktiv 03F: bakgrundsmomentet bestod av en loggrad som gled förbi
+        /// obemärkt, varpå verifieringen föll och redovisades som ett
+        /// funktionsfel. Ett moment som kräver en människa måste stanna och
+        /// vänta på henne.
+        case prompt(title: String, body: String)
     }
 
     var id: String
@@ -117,6 +126,11 @@ struct CastCheck {
     /// ärvs gör filen oberoende av vilket Swift-språkläge projektet står i.
     var skipWhen: (@MainActor () -> String?)?
 
+    /// Avgör vid körning om momentet ska falla omedelbart, med skälet. En
+    /// avbruten eller fallen begäran är inte "ännu inte klar": den blev
+    /// aldrig av, och att sitta kvar till tidsgränsen döljer bara varför.
+    var failWhen: (@MainActor () -> String?)?
+
     /// Körs när momentet börjar, och om igen vid ett återförsök. Här skickas
     /// kommandon och sparas utgångsvärden.
     var start: (@MainActor () -> Void)?
@@ -126,9 +140,29 @@ struct CastCheck {
     var observe: @MainActor () -> String = { "-" }
     /// Felkod och begäran-id när momentet har med ett sådant att göra.
     var evidence: @MainActor () -> (code: Int?, requestID: Int?) = { (nil, nil) }
-    /// Anropas av hjärtslaget, högst en gång per sekund. Används bara för att
-    /// be mottagaren om färsk status; ingen verifiering sker här.
+    /// Anropas av hjärtslaget för att be mottagaren om färsk status. Ingen
+    /// verifiering sker här.
     var poll: (@MainActor () -> Void)?
+
+    /// Hur ofta `poll` får anropas. Standard är sällan: en förfrågan per
+    /// sekund avbröt föregående i den fysiska körningen. Moment som väntar
+    /// på en position sätter ned den; moment som väntar på en människa har
+    /// ingen `poll` alls.
+    var pollInterval: Double = 3
+
+    /// Vad en överskriden tidsgräns ska redovisas som. Standard är FAIL.
+    /// Ett moment som bygger på att produktägaren gör något får inte
+    /// redovisas som ett funktionsfel när han inte gjorde det — då är det
+    /// MANUAL eller SKIPPED. Stängningen avgör vid körning, eftersom
+    /// skillnaden beror på om momentet faktiskt utfördes.
+    var timeoutStatus: (@MainActor () -> CastCheckStatus)?
+
+    /// Vad en bekräftad instruktion ska redovisas som. För bakgrundstestet
+    /// är bekräftelsen bara "jag har läst", och verifieringen ligger i
+    /// momenten efter — då är PASS rätt. För ett guidat moment ÄR
+    /// bekräftelsen beviset, och då är det produktägarens iakttagelse och
+    /// inte något maskinen har mätt: MANUAL_VERIFICATION_REQUIRED.
+    var acknowledgedStatus: CastCheckStatus = .pass
 }
 
 /// En svit: momenten i ordning plus de moment som alltid körs sist.
@@ -177,6 +211,16 @@ final class CastTestRunner: ObservableObject {
     @Published private(set) var startedAt: Date?
     @Published private(set) var finishedAt: Date?
 
+    /// Instruktionen som väntar på produktägaren. Vyn visar den mitt på
+    /// skärmen och sviten står still till dess han svarat.
+    @Published private(set) var pendingPrompt: Prompt?
+
+    struct Prompt: Equatable {
+        var id: String
+        var title: String
+        var body: String
+    }
+
     let plan: CastTestPlan
     private let now: () -> Date
     private let schedule: Schedule
@@ -192,6 +236,9 @@ final class CastTestRunner: ObservableObject {
     private var cancelled = false
     private var ticking = false
     private var tickAgain = false
+    /// Produktägarens svar på instruktionen: sant bekräftat, falskt hoppat
+    /// över, nil ännu inget svar.
+    private var promptAnswer: Bool?
 
     /// Anropas när något i motorn ändrats, så att vyn ritas om. Motorns
     /// hjärtslag går inte genom tjänsten, så den som visar resultatet kan
@@ -249,6 +296,8 @@ final class CastTestRunner: ObservableObject {
         current = nil
         attempt = 1
         cancelled = false
+        pendingPrompt = nil
+        promptAnswer = nil
         startedAt = now()
         finishedAt = nil
         elapsed = 0
@@ -258,11 +307,28 @@ final class CastTestRunner: ObservableObject {
         advance()
     }
 
+    /// Produktägaren har läst instruktionen och är klar att fortsätta.
+    func acknowledgePrompt() {
+        guard pendingPrompt != nil else { return }
+        promptAnswer = true
+        tick()
+    }
+
+    /// Produktägaren vill hoppa över momentet och prova senare. Utfallet blir
+    /// SKIPPED, aldrig ett fel.
+    func skipPrompt() {
+        guard pendingPrompt != nil else { return }
+        promptAnswer = false
+        tick()
+    }
+
     /// Avbryter. Resterande moment hoppas över och återställningen körs ändå:
     /// volymen och sessionen får inte lämnas i ett ändrat läge.
     func cancel() {
         guard state == .running else { return }
         cancelled = true
+        pendingPrompt = nil
+        promptAnswer = nil
         message = "Avbryter. Återställer."
         if let current {
             record(current, status: .skipped, note: "Avbruten av användaren.")
@@ -301,6 +367,36 @@ final class CastTestRunner: ObservableObject {
         if let startedAt { elapsed = now().timeIntervalSince(startedAt) }
         guard let check = current, let began = checkStartedAt else { return }
 
+        // Ett instruktionsmoment står still till dess produktägaren svarat.
+        // Ingen pollning, ingen verifiering, inget som gissar.
+        if case let .prompt(title, _) = check.kind {
+            if promptAnswer == true {
+                pendingPrompt = nil
+                complete(check, status: check.acknowledgedStatus,
+                         note: check.acknowledgedStatus == .pass
+                            ? "Instruktionen bekräftad."
+                            : "Bekräftat av produktägaren. Iakttagelse, inte maskinmätt.")
+                return
+            }
+            if promptAnswer == false {
+                pendingPrompt = nil
+                complete(check, status: .skipped, note: "Hoppades över av användaren.")
+                return
+            }
+            guard now().timeIntervalSince(began) >= check.timeout else { return }
+            pendingPrompt = nil
+            complete(check, status: check.timeoutStatus?() ?? .manual,
+                     note: "\(title): instruktionen bekräftades inte inom "
+                        + "\(Int(check.timeout)) s.")
+            return
+        }
+
+        // Ett känt misslyckande rapporteras direkt, inte efter tidsgränsen.
+        if let reason = check.failWhen?() {
+            complete(check, status: .fail, note: reason)
+            return
+        }
+
         if check.satisfied() {
             switch check.kind {
             case let .hold(duration):
@@ -323,7 +419,7 @@ final class CastTestRunner: ObservableObject {
 
         if let poll = check.poll {
             let last = lastPoll ?? .distantPast
-            if now().timeIntervalSince(last) >= Self.pollInterval {
+            if now().timeIntervalSince(last) >= check.pollInterval {
                 lastPoll = now()
                 poll()
             }
@@ -339,7 +435,10 @@ final class CastTestRunner: ObservableObject {
             tickAgain = true
             return
         }
-        complete(check, status: .fail,
+        // Standard är FAIL, men ett moment som bygger på att produktägaren
+        // gör något får avgöra själv: uteblivet manuellt moment är inte ett
+        // konstaterat funktionsfel.
+        complete(check, status: check.timeoutStatus?() ?? .fail,
                  note: "Tidsgränsen \(Int(check.timeout)) s gick ut.")
     }
 
@@ -397,6 +496,16 @@ final class CastTestRunner: ObservableObject {
             next.start?()
             record(next, status: .manual, note: instruction)
             advance()
+        case let .prompt(title, body):
+            current = next
+            attempt = 1
+            currentID = next.id
+            currentTitle = next.title
+            message = "\(next.id) \(next.title)"
+            promptAnswer = nil
+            pendingPrompt = Prompt(id: next.id, title: title, body: body)
+            beginCurrent()
+            tick()
         case .act, .expect, .hold:
             current = next
             attempt = 1
@@ -447,6 +556,8 @@ final class CastTestRunner: ObservableObject {
 
     private func conclude() {
         state = cancelled ? .cancelled : .finished
+        pendingPrompt = nil
+        promptAnswer = nil
         finishedAt = now()
         if let startedAt { elapsed = now().timeIntervalSince(startedAt) }
         currentID = nil

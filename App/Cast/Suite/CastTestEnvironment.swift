@@ -157,6 +157,26 @@ final class CastSuiteContext {
     var volumeTarget: Float?
     var volumeRestored = false
 
+    // Korrelation: vilket begäran-id ett moment väntar på, och hur många
+    // färska mottagarrapporter som fanns när kommandot skickades. Ett moment
+    // får bara godkännas på sitt EGET svar och på en rapport som kommit
+    // EFTER att kommandot gick.
+    var volumeRequestID: Int?
+    var volumeReportsAtSend = 0
+    var restoreRequestID: Int?
+    var restoreReportsAtSend = 0
+
+    var seekRequestID: Int?
+    var seekFromPosition: Double = 0
+    var mediaReportsAtSeek = 0
+
+    var loadRequestID: Int?
+    var stopRequestID: Int?
+    var mediaReportsAtStop = 0
+
+    /// Produktägaren har läst och bekräftat bakgrundsinstruktionen.
+    var backgroundAcknowledged = false
+
     /// Positionsbaslinjer för momenten som bevisar att positionen rör sig.
     var positionBaseline: Double = 0
     var pausedPosition: Double = 0
@@ -220,6 +240,17 @@ final class CastSuiteContext {
         originalMuted = nil
         volumeTarget = nil
         volumeRestored = false
+        volumeRequestID = nil
+        volumeReportsAtSend = 0
+        restoreRequestID = nil
+        restoreReportsAtSend = 0
+        seekRequestID = nil
+        seekFromPosition = 0
+        mediaReportsAtSeek = 0
+        loadRequestID = nil
+        stopRequestID = nil
+        mediaReportsAtStop = 0
+        backgroundAcknowledged = false
         positionBaseline = 0
         pausedPosition = 0
         seekTarget = 0

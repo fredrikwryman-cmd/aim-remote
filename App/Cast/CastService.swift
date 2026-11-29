@@ -62,6 +62,20 @@ final class CastService: ObservableObject {
     @Published private(set) var lastCommand: String?
     /// Senaste svaret mottagaren faktiskt bekräftade eller avvisade.
     @Published private(set) var lastResult: CastRequestUpdate?
+    /// Den begäran som senast SKICKADES. Sätts synkront när kommandot går
+    /// iväg, så ett testmoment kan plocka upp exakt sitt eget begäran-id och
+    /// sedan vänta på just det svaret. Utan den kunde ett moment godkännas
+    /// på ett tidigare kommandos resultat.
+    @Published private(set) var lastSent: CastRequestUpdate?
+    /// Hur många färska mediestatusrapporter mottagaren har skickat. Ett
+    /// moment som kräver ny status väntar på att räknaren går upp.
+    @Published private(set) var mediaStatusReports = 0
+    /// Hur många färska volymrapporter mottagaren har skickat, och det
+    /// senaste värdet den rapporterade. Det lokala `playback.volume` kan
+    /// vara cachat; det här kommer från mottagaren.
+    @Published private(set) var volumeReports = 0
+    @Published private(set) var reportedVolume: Float?
+    @Published private(set) var reportedMuted: Bool?
     /// Sant när den gamla sessionen inte går att återansluta till och en ny
     /// måste startas för hand. Sätts av felkod 106 och dess släktingar.
     @Published private(set) var needsNewSession = false
@@ -103,6 +117,12 @@ final class CastService: ObservableObject {
     private var lastAttemptedDeviceID: String?
     /// Begäranden som ännu inte besvarats, för tidsgränsen.
     private var openRequests: Set<Int> = []
+    /// Utfallet per begäran-id, så ett moment kan fråga om sitt eget.
+    private var outcomes: [Int: CastRequestUpdate] = [:]
+    /// Sant mellan en skickad statusförfrågan och dess svar. Hindrar att
+    /// förfrågningar avbryter varandra, vilket de gjorde under den manuella
+    /// väntan i den fysiska körningen.
+    private var statusOutstanding = false
     /// Den som vill veta när tillståndet ändrats. Testmotorn använder det i
     /// stället för att vänta en bestämd tid.
     private var observers: [UUID: () -> Void] = [:]
@@ -147,6 +167,49 @@ final class CastService: ObservableObject {
 
     /// Misslyckade anslutningsförsök i rad. Rapporten redovisar dem.
     var reconnectAttempts: Int { connectAttempts }
+
+    // MARK: - Korrelation per begäran
+
+    /// Utfallet för en bestämd begäran, eller nil när id:t är okänt.
+    func request(_ id: Int?) -> CastRequestUpdate? {
+        guard let id else { return nil }
+        return outcomes[id]
+    }
+
+    /// Sant bara när just den begäran bekräftades av mottagaren OCH den
+    /// skickades i den session som fortfarande gäller. Ett sent svar från en
+    /// tidigare session bevisar ingenting om den nuvarande.
+    func requestConfirmed(_ id: Int?) -> Bool {
+        guard let update = request(id) else { return false }
+        guard update.outcome == .completed else { return false }
+        return update.sessionID == sessionID
+    }
+
+    /// Sant när begäran föll eller avbröts. Ett avbrutet kommando är inte
+    /// "ännu inte klart": det blev aldrig av.
+    func requestFailed(_ id: Int?) -> Bool {
+        guard let update = request(id) else { return false }
+        switch update.outcome {
+        case .failed, .aborted: return true
+        case .sent, .completed: return false
+        }
+    }
+
+    /// Sant när begäran har fått något svar alls.
+    func requestSettled(_ id: Int?) -> Bool {
+        requestConfirmed(id) || requestFailed(id)
+    }
+
+    /// Hur begäran gick, i klartext för rapporten.
+    func requestSummary(_ id: Int?) -> String {
+        guard let update = request(id) else {
+            return id.map { "begäran \($0) är okänd" } ?? "ingen begäran skickad"
+        }
+        if update.sessionID != sessionID {
+            return "\(update.summary) · från en annan session, räknas inte"
+        }
+        return update.summary
+    }
 
     // MARK: - Beredskap
 
@@ -421,14 +484,22 @@ final class CastService: ObservableObject {
         engine.setVolume(clamped)
     }
 
+    /// Ber mottagaren om färsk status. Högst en förfrågan i luften åt gången:
+    /// i den fysiska körningen skickades en per sekund och de avbröt
+    /// varandra, vilket både slösade och förstörde diagnostiken.
     func refreshStatus() {
         guard ready(for: "refreshStatus") else { return }
         guard connection == .connected, readiness.canLoadMedia else {
             record("refreshStatus ignorerad: ingen användbar session.")
             return
         }
+        guard !statusOutstanding else { return }
         engine.refreshStatus()
     }
+
+    /// Sant när en statusförfrågan väntar på svar. Testmotorn läser den för
+    /// att inte lägga en ny ovanpå.
+    var awaitingStatus: Bool { statusOutstanding }
 
     // MARK: - Logg
 
@@ -535,6 +606,19 @@ final class CastService: ObservableObject {
         return true
     }
 
+    /// Släpper allt som hörde till den gamla sessionen. Ett begäran-id från
+    /// en död session får inte kunna användas som bevis i en ny, och id:n
+    /// börjar om från SDK:t vid en ny session.
+    private func forgetRequests() {
+        outcomes = [:]
+        openRequests = []
+        lastSent = nil
+        lastResult = nil
+        statusOutstanding = false
+        reportedVolume = nil
+        reportedMuted = nil
+    }
+
     private func fail(_ value: CastFailure) {
         failure = value
         record(value.message, code: value.code)
@@ -618,12 +702,14 @@ extension CastService: CastEngineDelegate {
             transition("Frånkopplad. Tidigare session \(sessionID ?? "utan id") släppt.")
             sessionID = nil
             sessionOrigin = nil
+            forgetRequests()
         case .failed:
             pendingDeviceID = nil
             generation += 1
             readiness = .unavailable
             sessionID = nil
             sessionOrigin = nil
+            forgetRequests()
             transition("Anslutningen föll.")
         case .connecting, .discovering, .disconnecting:
             record("Läge: \(state.rawValue).")
@@ -643,22 +729,41 @@ extension CastService: CastEngineDelegate {
 
     func castEngine(_ engine: CastEngine, didUpdateRequest update: CastRequestUpdate) {
         record(update.line, code: update.failure?.code)
+        outcomes[update.id] = update
         switch update.outcome {
         case .sent:
             openRequests.insert(update.id)
+            lastSent = update
+            if update.kind == "status" { statusOutstanding = true }
             armRequestTimeout(update)
         case .completed:
             openRequests.remove(update.id)
             lastResult = update
+            if update.kind == "status" { statusOutstanding = false }
             if update.kind == "play" || update.kind == "pause" || update.kind == "stop" {
                 transportTested = true
             }
         case .failed, .aborted:
             openRequests.remove(update.id)
             lastResult = update
+            if update.kind == "status" { statusOutstanding = false }
             // Ett obesvarat transportkommando ska inte blockera nästa försök.
             sentCommand = nil
         }
+    }
+
+    func castEngine(_ engine: CastEngine, didReceiveFromReceiver update: CastReceiverUpdate) {
+        switch update {
+        case .mediaStatus:
+            mediaStatusReports += 1
+        case let .deviceVolume(volume, muted):
+            volumeReports += 1
+            reportedVolume = volume
+            reportedMuted = muted
+            record(String(format: "Mottagaren rapporterar volym %.2f%@.",
+                          volume, muted ? " · tystad" : ""))
+        }
+        notifyObservers()
     }
 
     /// Tidsgräns för en begäran. Begäran avbryts inte: SDK:t äger den och en

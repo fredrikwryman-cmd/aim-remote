@@ -72,6 +72,9 @@ struct CastTestView: View {
         NavigationView {
             List {
                 runSection
+                if runner?.isRunning != true {
+                    modeSection
+                }
                 if let runner, !runner.results.isEmpty {
                     summarySection(runner)
                     resultsSection(runner)
@@ -107,6 +110,70 @@ struct CastTestView: View {
         // Vyn ligger överst i appens ZStack, så den behöver en egen täckande
         // bakgrund.
         .background(Color(uiColor: .systemBackground))
+        // Instruktionen ligger mitt på skärmen och går inte att missa.
+        // Sviten står still till dess produktägaren svarat.
+        .overlay {
+            if let prompt = tests.pendingPrompt {
+                promptOverlay(prompt)
+            }
+        }
+    }
+
+    // MARK: - Instruktion mitt på skärmen
+
+    private func promptOverlay(_ prompt: CastTestRunner.Prompt) -> some View {
+        ZStack {
+            Color.black.opacity(0.75)
+                .ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Moment \(prompt.id)")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Text(prompt.title)
+                    .font(.system(size: 19, weight: .black, design: .monospaced))
+                Text(prompt.body)
+                    .font(.system(.footnote, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    tests.acknowledgePrompt()
+                } label: {
+                    Text("Jag har läst")
+                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Hoppa över det här momentet") {
+                    tests.skipPrompt()
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .padding(20)
+            .background(Color(uiColor: .secondarySystemBackground),
+                        in: RoundedRectangle(cornerRadius: 16))
+            .padding(20)
+        }
+    }
+
+    // MARK: - Riktade testlägen
+
+    /// Samma testmotor och samma verifieringar som den fullständiga
+    /// körningen, bara färre moment. Så kan en enskild rättelse provas utan
+    /// att hela sviten körs.
+    private var modeSection: some View {
+        Section("Riktade tester") {
+            ForEach(CastTestMode.allCases.filter { $0 != .full }) { mode in
+                Button {
+                    copied = false
+                    tests.run(mode)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(mode.title).bold()
+                        Text(mode.detail).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Automatisk körning
@@ -129,7 +196,7 @@ struct CastTestView: View {
             } else {
                 Button {
                     copied = false
-                    tests.run()
+                    tests.run(.full)
                 } label: {
                     Text(runner == nil ? "KÖR ALLA TESTER" : "KÖR ALLA TESTER IGEN")
                         .font(.system(size: 15, weight: .black, design: .monospaced))
@@ -148,6 +215,7 @@ struct CastTestView: View {
         Section("Resultat · \(runner.runID)") {
             Text(runner.summary)
                 .bold()
+            row("läge", tests.mode.title)
             row("utfall", runner.state.rawValue)
             row("tid", String(format: "%.1f s", runner.elapsed))
             row("godkända", "\(runner.passed)")

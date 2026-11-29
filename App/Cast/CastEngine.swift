@@ -63,6 +63,12 @@ protocol CastEngineDelegate: AnyObject {
     /// En begäran skickades, bekräftades, föll eller avbröts.
     func castEngine(_ engine: CastEngine, didUpdateRequest update: CastRequestUpdate)
 
+    /// Färsk återkoppling FRÅN mottagaren, skild från `didUpdatePlayback`
+    /// med avsikt. `didUpdatePlayback` kan bära ett cachat värde; det här
+    /// anropas bara när mottagaren själv har hört av sig. Bara sådan
+    /// återkoppling får användas för att bevisa att ett kommando gick fram.
+    func castEngine(_ engine: CastEngine, didReceiveFromReceiver update: CastReceiverUpdate)
+
     func castEngine(_ engine: CastEngine, didUpdatePlayback playback: CastPlayback)
     func castEngine(_ engine: CastEngine, didFail failure: CastFailure)
     func castEngine(_ engine: CastEngine, didLog text: String, code: Int?)
