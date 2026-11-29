@@ -101,6 +101,15 @@ private final class FlatRemote: CastRemoteSnapshot {
     var tvName = "TCL 43P635"
 }
 
+/// Klocka som tjansten och testmotorn delar, sa att ordningen mellan
+/// loggrader och korningens start blir bestamd och inte beror pa hur fort
+/// testet rakar kora.
+@MainActor
+private final class SharedClock {
+    var date = Date(timeIntervalSince1970: 1_700_000_000)
+    func advance(_ seconds: Double) { date = date.addingTimeInterval(seconds) }
+}
+
 @MainActor
 final class CastVolumeEvidenceTests: XCTestCase {
 
@@ -351,17 +360,23 @@ final class CastVolumeEvidenceTests: XCTestCase {
     // MARK: - Exporten tar bara den aktuella körningen
 
     func testTheExportOnlyCoversTheCurrentRun() {
-        let (service, engine) = connected()
+        let clock = SharedClock()
+        let engine = VolumeEngine()
+        let service = CastService(engine: engine, enabled: true,
+                                  now: { clock.date }, schedule: { _, _ in })
+        service.start()
+        engine.report(devices: [device])
+        engine.usable(device: device)
         service.note("rad från en tidigare körning")
-        engine.publish(CastPlayback(state: .playing, position: 1, duration: 60, volume: 0.2))
+
+        // En minut senare startar den nya körningen.
+        clock.advance(60)
 
         let plan = CastTestPlan(name: "prov",
                                 checks: [CastCheck(id: "01", group: "Prov",
                                                    title: "moment", expected: "-")],
                                 teardown: [])
-        // Körningen startar NU, efter raden ovan.
-        let started = Date().addingTimeInterval(0.01)
-        let runner = CastTestRunner(plan: plan, now: { started }, schedule: { _, _ in })
+        let runner = CastTestRunner(plan: plan, now: { clock.date }, schedule: { _, _ in })
         runner.run()
         service.note("rad från den här körningen")
 
@@ -376,17 +391,23 @@ final class CastVolumeEvidenceTests: XCTestCase {
     }
 
     func testTheTransitionsAreScopedToTheRunToo() {
-        let (service, engine) = connected()
+        let clock = SharedClock()
+        let engine = VolumeEngine()
+        let service = CastService(engine: engine, enabled: true,
+                                  now: { clock.date }, schedule: { _, _ in })
+        service.start()
+        engine.report(devices: [device])
+        engine.usable(device: device)
         // En övergång före körningen.
-        engine.publish(CastPlayback(state: .playing, position: 1, duration: 60, volume: 0.2))
         service.endSession()
+
+        clock.advance(60)
 
         let plan = CastTestPlan(name: "prov",
                                 checks: [CastCheck(id: "01", group: "Prov",
                                                    title: "moment", expected: "-")],
                                 teardown: [])
-        let started = Date().addingTimeInterval(0.01)
-        let runner = CastTestRunner(plan: plan, now: { started }, schedule: { _, _ in })
+        let runner = CastTestRunner(plan: plan, now: { clock.date }, schedule: { _, _ in })
         runner.run()
 
         let data = CastTestReport.data(runner: runner, service: service, build: build,
