@@ -97,63 +97,24 @@ struct TRV2Root: View {
         }
     }
 
-    /// Titta. Webben, den egna spelaren och överlämningen.
-    ///
-    /// Facit har tre flikar inom Titta med fönsterpanel, spelarval och
-    /// session. Det som finns byggt är webben, spelaren, Spelar nu och
-    /// flytten; de tre underflikarna och fönsterpanelen återstår och står
-    /// i 14.md.
+    /// Titta: adressfält, senaste sidor och läget just nu, enligt facit.
     private var watchTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                TRV2Header(title: TRV2Tab.watch.screenTitle)
+        TRV2WatchScreen(connection: connection,
+                        player: player,
+                        handoff: handoff,
+                        browser: browser,
+                        cast: cast,
+                        open: openBrowser,
+                        openPlayer: { showPlayer = true })
+    }
 
-                if player.media == nil, browser.tabs.isEmpty {
-                    TRV2Rabbit(width: 150, tilts: false)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                }
-
-                TRListGroup(label: "Webb") {
-                    TRRow(symbol: "safari", label: "Öppna webbläsaren",
-                          value: browser.tabs.count > 1 ? "\(browser.tabs.count) flikar" : nil) {
-                        browser.prepare()
-                        showBrowser = true
-                    }
-                }
-
-                TRListGroup(label: "Spelare") {
-                    TRRow(symbol: "play.rectangle",
-                          label: player.media == nil ? "Inget valt" : "Öppna spelaren",
-                          value: player.media?.title) {
-                        if player.media != nil { showPlayer = true }
-                    }
-                }
-
-                TRListGroup(label: "Flytta") {
-                    TRRow(symbol: "tv.badge.wifi", label: "Fortsätt på TV:n") {
-                        handoff.handOffToReceiver()
-                    }
-                    TRRow(symbol: "iphone", label: "Ta tillbaka till telefonen") {
-                        handoff.handOffToPhone()
-                    }
-                }
-
-                if let obstacle = handoff.obstacleToReceiver {
-                    TRBanner(status: .waiting, title: "Går inte att flytta nu",
-                             text: obstacle)
-                }
-
-                TRBanner(status: cast.canLoadMedia ? .ok : .off,
-                         title: "Cast",
-                         text: cast.canLoadMedia
-                            ? "Mottagaren är redo. Flytt och session går att använda."
-                            : "Ingen mottagare är redo. Anslut i Cast-verktygen.",
-                         secondary: ("Cast-verktyg", onOpenCastTools))
-            }
-            .padding(.horizontal, TRV2.Space.margin)
-            .padding(.bottom, 20)
+    /// Öppnar webbläsaren, eventuellt direkt på en adress.
+    private func openBrowser(_ address: String?) {
+        browser.prepare()
+        if let address, !address.isEmpty {
+            browser.current?.go(to: address)
         }
+        showBrowser = true
     }
 
     /// Inställningar. Raderna som facit anger och som finns byggda; resten
@@ -186,6 +147,11 @@ struct TRV2Root: View {
                     .padding(.horizontal, 4)
 
                 TRListGroup(label: "Webb") {
+                    TRRow(symbol: "clock.arrow.circlepath",
+                          label: "Rensa senaste sidor",
+                          value: historyCount) {
+                        TRV2WatchHistory.shared.clear()
+                    }
                     TRRow(symbol: "trash", label: "Rensa webbdata",
                           value: webDataCleared ? "Rensat" : nil) {
                         clearWebData()
@@ -245,6 +211,12 @@ struct TRV2Root: View {
         return now.location == .receiver
             ? "Spelar på \(where_) · Cast"
             : "Spelar på \(where_)"
+    }
+
+    private var historyCount: String {
+        let n = TRV2WatchHistory.shared.pages.count
+        if n == 0 { return "Tom" }
+        return n == 1 ? "1 sida" : "\(n) sidor"
     }
 
     private var logCount: String {

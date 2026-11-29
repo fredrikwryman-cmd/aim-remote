@@ -109,6 +109,12 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         snapshot(webView, loading: false, failure: nil)
+        // Senaste sidor i Titta. Sparas bara pa telefonen.
+        let url = webView.url?.absoluteString ?? ""
+        let name = webView.title ?? ""
+        Task { @MainActor in
+            TRV2WatchHistory.shared.record(url: url, title: name)
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
