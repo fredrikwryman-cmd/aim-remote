@@ -234,6 +234,27 @@ final class CastSessionTests: XCTestCase {
         }
     }
 
+    /// Koderna är avlästa ur GCKError.h i den installerade 4.8.6, inte ur en
+    /// annan SDK-version: numreringen har ändrats mellan versioner.
+    func testTheCannotRejoinCodesMatchTheInstalledSDKHeader() {
+        XCTAssertEqual(CastErrorCode.applicationNotRunning, 21)
+        XCTAssertEqual(CastErrorCode.mediaLoadFailed, 30)
+        XCTAssertEqual(CastErrorCode.noMediaSession, 32)
+        XCTAssertEqual(CastErrorCode.applicationNotRunningWithNamespaceMismatched, 104)
+        XCTAssertEqual(CastErrorCode.applicationNotRunningWhenResumed, 105)
+        XCTAssertEqual(CastErrorCode.applicationNotRunningForJoin, 106)
+        XCTAssertEqual(CastErrorCode.applicationNotRunningForJoinWhenReconnecting, 107)
+        XCTAssertEqual(CastErrorCode.applicationNotRunningWithApplicationIDMismatch, 108)
+
+        // 108 saknas pa Googles referenssida och hittades genom att lasa
+        // headerfilen. Den betyder ocksa att mottagarappen inte gar att
+        // ansluta till, sa den hor till samma grupp.
+        XCTAssertTrue(CastErrorCode.cannotRejoin.contains(108))
+        XCTAssertFalse(CastErrorCode.cannotRejoin.contains(CastErrorCode.mediaLoadFailed),
+                       "Ett laddningsfel betyder inte att sessionen är död.")
+        XCTAssertNotNil(CastErrorCode.meaning(108))
+    }
+
     func testAnOrdinaryFailureDoesNotMarkTheSessionDead() {
         let (service, engine, _) = usable()
         // 30 är MediaLoadFailed: mottagaren körs, mediet gick inte att ladda.

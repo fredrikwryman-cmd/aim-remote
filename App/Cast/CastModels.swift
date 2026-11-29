@@ -188,6 +188,9 @@ enum CastErrorCode {
     static let applicationNotRunningWhenResumed = 105
     static let applicationNotRunningForJoin = 106
     static let applicationNotRunningForJoinWhenReconnecting = 107
+    /// Hittad genom att läsa GCKError.h i den installerade 4.8.6, inte i
+    /// dokumentationen: Googles referenssida listar den inte.
+    static let applicationNotRunningWithApplicationIDMismatch = 108
 
     /// Koder som betyder att mottagarappen inte längre går att ansluta till
     /// igen. Den gamla sessionen är då död och får inte återanvändas: en ny
@@ -201,7 +204,8 @@ enum CastErrorCode {
         applicationNotRunningWithNamespaceMismatched,
         applicationNotRunningWhenResumed,
         applicationNotRunningForJoin,
-        applicationNotRunningForJoinWhenReconnecting
+        applicationNotRunningForJoinWhenReconnecting,
+        applicationNotRunningWithApplicationIDMismatch
     ]
 
     /// Googles dokumenterade betydelse, kortfattat på svenska.
@@ -228,6 +232,8 @@ enum CastErrorCode {
                 + "Starta en ny session i stället för att återansluta."
         case applicationNotRunningForJoinWhenReconnecting:
             return "Mottagarappen gick inte att ansluta till vid återanslutning."
+        case applicationNotRunningWithApplicationIDMismatch:
+            return "Mottagarappen körs, men med ett annat app-id än det vi begärde."
         default: return nil
         }
     }
