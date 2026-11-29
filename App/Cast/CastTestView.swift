@@ -25,6 +25,8 @@ struct CastTestView: View {
     @ObservedObject var player: LocalPlayer
     /// Etapp 12 och 13: vad som spelas var, och överlämningen.
     @ObservedObject var handoff: CastHandoff
+    /// Etapp 11: webbläsaren med flikar.
+    @ObservedObject var browser: WebBrowser
     var close: () -> Void
 
     @State private var seekTarget: Double = 0
@@ -33,6 +35,7 @@ struct CastTestView: View {
     @State private var showAdvanced = false
     @State private var showDiagnostics = false
     @State private var showPlayer = false
+    @State private var showBrowser = false
 
     /// Markör som CI letar efter i den byggda binären. Den finns bara i den
     /// här filen, som bara kompileras när CAST_TESTVIEW är satt, så ett
@@ -117,6 +120,15 @@ struct CastTestView: View {
         // Vyn ligger överst i appens ZStack, så den behöver en egen täckande
         // bakgrund.
         .background(Color(uiColor: .systemBackground))
+        .sheet(isPresented: $showBrowser) {
+            BrowserScreen(browser: browser,
+                          play: { media in
+                              player.play(media)
+                              showBrowser = false
+                              showPlayer = true
+                          },
+                          close: { showBrowser = false })
+        }
         .sheet(isPresented: $showPlayer) {
             PlayerScreen(player: player,
                          handOff: { handoff.handOffToReceiver() },
@@ -202,6 +214,8 @@ struct CastTestView: View {
             row("telefonen", handoff.onPhone.state.label)
             row("TV:n", handoff.onReceiver.state.label)
             row("senaste överlämning", handoff.outcome.label)
+
+            Button("Öppna webbläsaren") { showBrowser = true }
 
             ForEach(Self.sources) { source in
                 Button("Spela \(source.title) i appen") {

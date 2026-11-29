@@ -58,7 +58,8 @@ struct AiMRemoteApp: App {
                     CastTestView(service: castDelegate.cast,
                                  tests: castDelegate.tests,
                                  player: castDelegate.localPlayer,
-                                 handoff: castDelegate.handoff) { castTestViewOpen = false }
+                                 handoff: castDelegate.handoff,
+                                 browser: castDelegate.browser) { castTestViewOpen = false }
                         .zIndex(3)
                 }
                 #endif

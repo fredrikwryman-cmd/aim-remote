@@ -30,6 +30,10 @@ final class CastAppDelegate: NSObject, UIApplicationDelegate {
     let localPlayer = LocalPlayer()
     lazy var handoff = CastHandoff(player: localPlayer, cast: cast)
 
+    /// Webbläsaren med flikar (etapp 11). Ägs här så att flikarna och deras
+    /// historik överlever att vyn stängs.
+    let browser = WebBrowser()
+
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         cast.start()
