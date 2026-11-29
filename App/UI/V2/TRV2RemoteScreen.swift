@@ -19,7 +19,7 @@ import SwiftUI
 
 /// Vilken bladmeny som är öppen.
 enum TRV2Sheet: String, Identifiable {
-    case numbers, keyboard, voice, more
+    case numbers, keyboard, voice, more, help, log
     var id: String { rawValue }
 }
 

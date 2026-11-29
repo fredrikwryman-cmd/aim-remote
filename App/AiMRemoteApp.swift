@@ -39,6 +39,13 @@ struct AiMRemoteApp: App {
                 RemoteRoot(connection: connection, appearanceRaw: $appearanceRaw)
                 #endif
                 if !onboarded {
+                    #if CAST_TESTVIEW
+                    // Första start i V2-design: sex skärmar enligt facit, med
+                    // nätverksförklaringen före iPhones egen fråga.
+                    TRV2FirstRun(connection: connection) { onboarded = true }
+                        .transition(.opacity)
+                        .zIndex(1)
+                    #else
                     // R01 visas bara vid första start och är alltid mörk.
                     StartView {
                         if UIAccessibility.isReduceMotionEnabled {
@@ -49,6 +56,7 @@ struct AiMRemoteApp: App {
                     }
                     .transition(.opacity)
                     .zIndex(1)
+                    #endif
                 }
                 #if CAST_TESTVIEW
                 // Den röda CAST-markeringen är borttagen ur huvudfjärren

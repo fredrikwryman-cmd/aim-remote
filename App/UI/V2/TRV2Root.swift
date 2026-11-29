@@ -1,5 +1,6 @@
 #if CAST_TESTVIEW
 import SwiftUI
+import WebKit
 
 // Appens rot i V2-designen: bakgrund, tre flikar, svävande flikrad och
 // bladmenyer.
@@ -27,6 +28,7 @@ struct TRV2Root: View {
     @State private var chooseTV = false
     @State private var showPlayer = false
     @State private var showBrowser = false
+    @State private var webDataCleared = false
 
     var body: some View {
         ZStack {
@@ -106,6 +108,12 @@ struct TRV2Root: View {
             VStack(alignment: .leading, spacing: 14) {
                 TRV2Header(title: TRV2Tab.watch.screenTitle)
 
+                if player.media == nil, browser.tabs.isEmpty {
+                    TRV2Rabbit(width: 150, tilts: false)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+
                 TRListGroup(label: "Webb") {
                     TRRow(symbol: "safari", label: "Öppna webbläsaren",
                           value: browser.tabs.count > 1 ? "\(browser.tabs.count) flikar" : nil) {
@@ -177,7 +185,21 @@ struct TRV2Root: View {
                     .foregroundStyle(TRV2.Color.textTertiary)
                     .padding(.horizontal, 4)
 
+                TRListGroup(label: "Webb") {
+                    TRRow(symbol: "trash", label: "Rensa webbdata",
+                          value: webDataCleared ? "Rensat" : nil) {
+                        clearWebData()
+                    }
+                }
+
                 TRListGroup(label: "Appen") {
+                    TRRow(symbol: "questionmark.circle", label: "Hjälp") {
+                        sheet = .help
+                    }
+                    TRRow(symbol: "doc.text", label: "Anslutningslogg",
+                          value: logCount) {
+                        sheet = .log
+                    }
                     TRRow(symbol: "app.badge", label: "Version",
                           value: AppVersion.marketing)
                     TRRow(symbol: "wrench.and.screwdriver", label: "Cast-verktyg",
@@ -207,6 +229,10 @@ struct TRV2Root: View {
             TRV2VoiceSheet(connection: connection) { sheet = nil }
         case .more:
             TRV2MoreSheet(connection: connection, includeMedia: true) { sheet = nil }
+        case .help:
+            TRV2HelpSheet { sheet = nil }
+        case .log:
+            TRV2LogSheet { sheet = nil }
         }
     }
 
@@ -219,6 +245,20 @@ struct TRV2Root: View {
         return now.location == .receiver
             ? "Spelar på \(where_) · Cast"
             : "Spelar på \(where_)"
+    }
+
+    private var logCount: String {
+        let n = ConnectionLog.shared.entries.count
+        return n == 1 ? "1 rad" : "\(n) rader"
+    }
+
+    /// Rensar WKWebView:s data. Inget går förlorat utom cookies och cache.
+    private func clearWebData() {
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        WKWebsiteDataStore.default().removeData(ofTypes: types,
+                                                modifiedSince: .distantPast) {
+            webDataCleared = true
+        }
     }
 
     private func toggleNowPlaying() {
