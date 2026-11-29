@@ -21,6 +21,10 @@ import UIKit
 struct CastTestView: View {
     @ObservedObject var service: CastService
     @ObservedObject var tests: CastTestController
+    /// Etapp 09: den lokala spelaren.
+    @ObservedObject var player: LocalPlayer
+    /// Etapp 12 och 13: vad som spelas var, och överlämningen.
+    @ObservedObject var handoff: CastHandoff
     var close: () -> Void
 
     @State private var seekTarget: Double = 0
@@ -28,6 +32,7 @@ struct CastTestView: View {
     @State private var copied = false
     @State private var showAdvanced = false
     @State private var showDiagnostics = false
+    @State private var showPlayer = false
 
     /// Markör som CI letar efter i den byggda binären. Den finns bara i den
     /// här filen, som bara kompileras när CAST_TESTVIEW är satt, så ett
@@ -72,6 +77,7 @@ struct CastTestView: View {
         NavigationView {
             List {
                 versionSection
+                playbackSectionLocal
                 runSection
                 if runner?.isRunning != true {
                     modeSection
@@ -111,6 +117,12 @@ struct CastTestView: View {
         // Vyn ligger överst i appens ZStack, så den behöver en egen täckande
         // bakgrund.
         .background(Color(uiColor: .systemBackground))
+        .sheet(isPresented: $showPlayer) {
+            PlayerScreen(player: player,
+                         handOff: { handoff.handOffToReceiver() },
+                         handOffObstacle: handoff.obstacleToReceiver,
+                         close: { showPlayer = false })
+        }
         // Instruktionen ligger mitt på skärmen och går inte att missa.
         // Sviten står still till dess produktägaren svarat.
         .overlay {
@@ -173,6 +185,48 @@ struct CastTestView: View {
                         Text(mode.detail).foregroundStyle(.secondary)
                     }
                 }
+            }
+        }
+    }
+
+    // MARK: - Etapp 09, 12 och 13: lokal spelare och överlämning
+
+    /// Spelar i appen, säger vad som spelas var, och lämnar över till TV:n.
+    ///
+    /// Ligger i den tekniska vyn och inte i fjärrskärmen: fjärrens design är
+    /// ett låst beslut, och var de här funktionerna ska bo i produkten är
+    /// designarbete som inte har någon spec än.
+    private var playbackSectionLocal: some View {
+        Section("Uppspelning och överlämning") {
+            row("spelar", handoff.summary)
+            row("telefonen", handoff.onPhone.state.label)
+            row("TV:n", handoff.onReceiver.state.label)
+            row("senaste överlämning", handoff.outcome.label)
+
+            ForEach(Self.sources) { source in
+                Button("Spela \(source.title) i appen") {
+                    player.play(PlayerMedia(id: source.id,
+                                            title: source.title,
+                                            url: source.url,
+                                            contentType: source.contentType,
+                                            isLive: source.isLive))
+                    showPlayer = true
+                }
+            }
+
+            if player.media != nil {
+                Button("Öppna spelaren") { showPlayer = true }
+                Button("Fortsätt på TV:n") { handoff.handOffToReceiver() }
+                    .disabled(!handoff.canHandOffToReceiver)
+                if let obstacle = handoff.obstacleToReceiver {
+                    Text(obstacle).foregroundStyle(.secondary)
+                }
+            }
+
+            Button("Ta tillbaka till telefonen") { handoff.handOffToPhone() }
+                .disabled(!handoff.canHandOffToPhone)
+            if let obstacle = handoff.obstacleToPhone {
+                Text(obstacle).foregroundStyle(.secondary)
             }
         }
     }

@@ -41,6 +41,13 @@ targets:
           # eftersom det har malet inte har GoogleCast.
           - Cast
           - Cast/**
+          # Den lokala spelaren (etapp 09) har ingen ingang i produktens
+          # granssnitt an: var den ska bo ar designarbete utan spec. Tills
+          # dess halls den utanfor det stabila malet, sa butiksappen inte
+          # far AVKit och dod kod pa sig. Exkluderingen tas bort nar
+          # funktionen far en plats i fjarrskarmen.
+          - Player
+          - Player/**
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: se.aim.remote

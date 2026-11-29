@@ -390,19 +390,25 @@ struct CastMediaSource: Identifiable, Equatable {
     var contentType: String
     var isLive: Bool
     var hlsSegment: CastHLSSegment
+    /// Var mottagaren ska börja spela. Behövs för överlämningen: det som
+    /// spelas på telefonen ska fortsätta på samma ställe på TV:n, inte börja
+    /// om. 0 betyder från början.
+    var startTime: TimeInterval
 
     init(id: String,
          title: String,
          url: URL,
          contentType: String,
          isLive: Bool,
-         hlsSegment: CastHLSSegment = .notHLS) {
+         hlsSegment: CastHLSSegment = .notHLS,
+         startTime: TimeInterval = 0) {
         self.id = id
         self.title = title
         self.url = url
         self.contentType = contentType
         self.isLive = isLive
         self.hlsSegment = hlsSegment
+        self.startTime = startTime
     }
 
     /// Cast-mottagaren hämtar själv adressen över nätet, så bara http och

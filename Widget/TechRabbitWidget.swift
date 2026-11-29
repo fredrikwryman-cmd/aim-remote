@@ -21,9 +21,11 @@ struct SendKeyIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         do {
             try await WidgetTVCommand.send(key.tvKey)
-            WidgetState.lastFailed = false
+            WidgetState.record(nil)
+        } catch let failure as WidgetTVCommand.Failure {
+            WidgetState.record(failure.widgetText)
         } catch {
-            WidgetState.lastFailed = true
+            WidgetState.record("Gick inte fram")
         }
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
@@ -70,6 +72,30 @@ enum WidgetState {
         get { Shared.defaults.bool(forKey: "widget.lastFailed") }
         set { Shared.defaults.set(newValue, forKey: "widget.lastFailed") }
     }
+
+    /// Varför det inte gick, i korthet. Nil när det gick fram.
+    ///
+    /// Förr fanns bara en boolesk flagga, så widgeten kunde säga "Inte
+    /// ansluten" men aldrig vilket av skälen det var. Utan det går
+    /// nekad nätverksåtkomst inte att skilja från en identitet som inte
+    /// syns, och felsökningen står still.
+    static var lastReason: String? {
+        get { Shared.defaults.string(forKey: "widget.lastReason") }
+        set { Shared.defaults.set(newValue, forKey: "widget.lastReason") }
+    }
+
+    /// När det senaste försöket gjordes. Visar att knappen faktiskt körde
+    /// något, vilket en tyst widget inte gör.
+    static var lastAttempt: Date? {
+        get { Shared.defaults.object(forKey: "widget.lastAttempt") as? Date }
+        set { Shared.defaults.set(newValue, forKey: "widget.lastAttempt") }
+    }
+
+    static func record(_ reason: String?) {
+        lastReason = reason
+        lastFailed = reason != nil
+        lastAttempt = Date()
+    }
 }
 
 // MARK: - Tidslinje
@@ -78,11 +104,16 @@ struct RemoteEntry: TimelineEntry {
     let date: Date
     let tvName: String?
     let failed: Bool
+    /// Varfor det inte gick. Nil nar allt gick fram.
+    let reason: String?
+    /// Nar senaste knapptrycket kordes.
+    let attempt: Date?
 }
 
 struct RemoteProvider: TimelineProvider {
     func placeholder(in context: Context) -> RemoteEntry {
-        RemoteEntry(date: Date(), tvName: "TCL 43P635", failed: false)
+        RemoteEntry(date: Date(), tvName: "TCL 43P635", failed: false,
+                    reason: nil, attempt: nil)
     }
     func getSnapshot(in context: Context, completion: @escaping (RemoteEntry) -> Void) {
         completion(current())
@@ -91,7 +122,11 @@ struct RemoteProvider: TimelineProvider {
         completion(Timeline(entries: [current()], policy: .never))
     }
     private func current() -> RemoteEntry {
-        RemoteEntry(date: Date(), tvName: Shared.activeTVName, failed: WidgetState.lastFailed)
+        RemoteEntry(date: Date(),
+                    tvName: Shared.activeTVName,
+                    failed: WidgetState.lastFailed,
+                    reason: WidgetState.lastReason,
+                    attempt: WidgetState.lastAttempt)
     }
 }
 
@@ -144,7 +179,9 @@ struct RemoteWidgetView: View {
 
     private var subtitle: String {
         if entry.tvName == nil { return "Ingen TV vald" }
-        if entry.failed { return "Inte ansluten" }
+        // Skalet i klartext i stallet for ett allmant "Inte ansluten".
+        // Utan det gick det inte att se VARFOR en knapp inte gjorde nagot.
+        if let reason = entry.reason { return reason }
         return entry.tvName ?? ""
     }
 

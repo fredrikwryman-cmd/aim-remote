@@ -23,6 +23,13 @@ final class CastAppDelegate: NSObject, UIApplicationDelegate {
     /// stänga testvyn får inte avbryta en pågående svit.
     lazy var tests = CastTestController(service: cast, sources: CastTestView.sources)
 
+    /// Den lokala spelaren (etapp 09) och överlämningen mellan telefon och
+    /// TV (etapp 12 och 13). Ägs här av samma skäl som Cast-tjänsten: de
+    /// måste leva kvar när en vy stängs, och uppspelningen får inte dö av att
+    /// man byter skärm.
+    let localPlayer = LocalPlayer()
+    lazy var handoff = CastHandoff(player: localPlayer, cast: cast)
+
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         cast.start()

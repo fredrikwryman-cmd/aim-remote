@@ -9,6 +9,7 @@ import AiMCore
 final class WidgetTVCommand: NSObject, @unchecked Sendable {
     enum Failure: LocalizedError {
         case noActiveTV
+        case noIdentity
         case certificateMismatch
         case timedOut
         case connection(String)
@@ -16,9 +17,21 @@ final class WidgetTVCommand: NSObject, @unchecked Sendable {
         var errorDescription: String? {
             switch self {
             case .noActiveTV: return "Ingen TV är vald i appen."
+            case .noIdentity: return "Parkopplingen syns inte. Öppna appen."
             case .certificateMismatch: return "TV:ns certifikat stämmer inte. Öppna appen."
             case .timedOut: return "TV:n svarade inte."
             case .connection(let text): return text
+            }
+        }
+
+        /// Kort text som ryms under widgetens rubrik.
+        var widgetText: String {
+            switch self {
+            case .noActiveTV: return "Ingen TV vald"
+            case .noIdentity: return "Öppna appen en gång"
+            case .certificateMismatch: return "Parkoppla om i appen"
+            case .timedOut: return "TV:n svarar inte"
+            case .connection: return "Nätverket nekades"
             }
         }
     }
@@ -57,7 +70,13 @@ final class WidgetTVCommand: NSObject, @unchecked Sendable {
     }
 
     private func run() async throws {
-        let identity = try IdentityStore.loadOrCreate()
+        // Läser bara. Widgeten får ALDRIG skapa en identitet: parkopplingen
+        // är bunden till appens nyckel, så en ny nyckel ger ett certifikat
+        // TV:n inte känner igen och kommandot avvisas. Förr anropades
+        // `loadOrCreate` här, som skapade en tyst i det läget.
+        guard let identity = try IdentityStore.loadExisting() else {
+            throw Failure.noIdentity
+        }
         guard let secIdentity = sec_identity_create(identity.identity) else {
             throw Failure.connection("Appens klientidentitet kunde inte öppnas.")
         }

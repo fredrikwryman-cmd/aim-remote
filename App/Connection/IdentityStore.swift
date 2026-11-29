@@ -105,6 +105,61 @@ enum IdentityStore {
         return (status, raw)
     }
 
+    /// Läser en BEFINTLIG klientidentitet, och skapar aldrig någon ny.
+    /// `nil` betyder att parkopplingens identitet inte går att se härifrån.
+    ///
+    /// Finns för widgeten. Den får aldrig skapa en identitet: parkopplingen
+    /// är bunden till appens nyckel, så en ny nyckel ger ett certifikat TV:n
+    /// inte känner igen, och kommandot avvisas. Förr anropade widgeten
+    /// `loadOrCreate`, och när den inte såg appens nyckelringspost skapade
+    /// den tyst en egen — varpå varje knapptryck var dömt att misslyckas.
+    static func loadExisting() throws -> ClientIdentity? {
+        let (keyStatus, keyRaw) = copyRef([
+            kSecClass as String: kSecClassKey,
+            kSecAttrApplicationTag as String: tag,
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecReturnRef as String: true
+        ])
+        if keyStatus == errSecItemNotFound { return nil }
+        guard keyStatus == errSecSuccess, let keyRaw else {
+            throw AppFailure.message("Nyckelringen kunde inte öppnas (\(keyStatus)).")
+        }
+        let key = keyRaw as! SecKey
+        guard let publicKey = SecKeyCopyPublicKey(key) else {
+            throw AppFailure.message("Publik nyckel saknas.")
+        }
+
+        let (certStatus, certRaw) = copyRef([
+            kSecClass as String: kSecClassCertificate,
+            kSecAttrLabel as String: certificateLabel,
+            kSecReturnRef as String: true
+        ])
+        if certStatus == errSecItemNotFound { return nil }
+        guard certStatus == errSecSuccess, let certRaw else {
+            throw AppFailure.message("Klientcertifikatet kunde inte läsas.")
+        }
+        let expected = SecCertificateCopyData(certRaw as! SecCertificate) as Data
+
+        let (identityStatus, identityRaw) = copyRef([
+            kSecClass as String: kSecClassIdentity,
+            kSecReturnRef as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ])
+        if identityStatus == errSecItemNotFound { return nil }
+        guard identityStatus == errSecSuccess,
+              let identities = identityRaw as? [SecIdentity] else {
+            throw AppFailure.message("Klientidentiteten saknas.")
+        }
+        for identity in identities {
+            var candidate: SecCertificate?
+            if SecIdentityCopyCertificate(identity, &candidate) == errSecSuccess,
+               let candidate, SecCertificateCopyData(candidate) as Data == expected {
+                return ClientIdentity(identity: identity, publicKey: publicKey)
+            }
+        }
+        return nil
+    }
+
     static func loadOrCreate() throws -> ClientIdentity {
         let (status, keyRaw) = copyRef([
             kSecClass as String: kSecClassKey,

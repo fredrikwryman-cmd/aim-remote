@@ -232,6 +232,13 @@ final class GoogleCastEngine: NSObject, CastEngine {
         let request = GCKMediaLoadRequestDataBuilder()
         request.mediaInformation = media.build()
         request.autoplay = NSNumber(value: true)
+        // Startposition, för överlämningen från telefonen. Sätts bara när den
+        // är större än noll: standardvärdet är kGCKInvalidTimeInterval, och
+        // en nolla skulle i onödan säga "börja om från början" för en
+        // direktström som ska börja vid live-kanten.
+        if source.startTime > 0 {
+            request.startTime = source.startTime
+        }
         track(client.loadMedia(with: request.build()), kind: "load \(source.id)")
     }
 
