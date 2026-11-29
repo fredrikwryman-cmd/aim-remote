@@ -203,7 +203,7 @@ final class TVConnection: ObservableObject {
                         if pair { self.send(self.pairing.request) }
                         self.receive(token: token)
                     case .failed(let error), .waiting(let error):
-                        self.fail("TV:n kunde inte nås. Kontrollera att den är på. \(error.localizedDescription)")
+                        self.failed(with: error)
                     case .cancelled: self.fail("Anslutningen stängdes.")
                     default: break
                     }
@@ -334,6 +334,44 @@ final class TVConnection: ObservableObject {
         ready = false; busy = false; needsCode = false
         status = "Inte ansluten"
     }
+    /// TLS-varningar som motparten skickar när DEN avvisar vårt
+    /// klientcertifikat. Koderna i errSSLPeer-familjen betyder att felet kom
+    /// från TV:n och inte härifrån: -9825 är errSSLPeerBadCert, alltså att
+    /// TV:n svarade med TLS-varningen bad_certificate.
+    ///
+    /// Det inträffar när TV:n inte längre har telefonens certifikat under
+    /// klientnamnet appen parkopplar med. Då är det ingen mening att försöka
+    /// igen, och "kontrollera att TV:n är på" är fel svar: TV:n är på och
+    /// svarar, den känner bara inte igen telefonen.
+    private static let peerRejectedOurCertificate: Set<OSStatus> = [
+        -9825,  // errSSLPeerBadCert
+        -9826,  // errSSLPeerUnsupportedCert
+        -9827,  // errSSLPeerCertRevoked
+        -9828,  // errSSLPeerCertExpired
+        -9829,  // errSSLPeerCertUnknown
+        -9831,  // errSSLPeerUnknownCA
+        -9832   // errSSLPeerAccessDenied
+    ]
+
+    /// Översätter ett anslutningsfel till ett besked användaren kan göra
+    /// något med.
+    private func failed(with error: NWError) {
+        if case .tls(let status) = error,
+           Self.peerRejectedOurCertificate.contains(status) {
+            // needsRepair sätts FÖRE fail: det stänger av de automatiska
+            // återförsöken, som annars fortsätter i evighet mot en TV som
+            // kommer att avvisa varje försök, och det låser upp
+            // Parkoppla igen i panelen.
+            needsRepair = true
+            fail("\(tvName) känner inte igen den här telefonen längre och "
+                + "avvisade dess certifikat (\(status)). Parkoppla igen för "
+                + "att lämna telefonens certifikat till TV:n på nytt. "
+                + "Telefonens egen identitet är kvar och behöver inte raderas.")
+            return
+        }
+        fail("TV:n kunde inte nås. Kontrollera att den är på. \(error.localizedDescription)")
+    }
+
     private func fail(_ message: String) {
         log("Misslyckades", message)
         let wasAutomatic = automatic
