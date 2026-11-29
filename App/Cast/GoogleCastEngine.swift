@@ -38,6 +38,11 @@ final class GoogleCastEngine: NSObject, CastEngine {
     /// session får inte räknas som användbar.
     private var suspended = false
 
+    private(set) var sessionID: String?
+    private(set) var sessionOrigin: CastSessionOrigin?
+
+    var sdkVersion: String { kGCKFrameworkVersion }
+
     /// Begäran-id till vad begäran var, så att svaret går att namnge i
     /// loggen. GCKRequestDelegate får bara tillbaka GCKRequest.
     private var requestKinds: [Int: String] = [:]
@@ -72,12 +77,18 @@ final class GoogleCastEngine: NSObject, CastEngine {
         options.disableAnalyticsLogging = true
         // "Avsluta session" ska stoppa mottagaren, inte bara lämna den.
         options.stopReceiverApplicationWhenEndingSession = true
-        // Googles dokumenterade standard. Den är orsaken till att sessionen
-        // vilar med skäl 1 (AppBackgrounded) när appen går i bakgrunden, och
-        // till att SDK:t sedan försöker ansluta till mottagarappen igen när
-        // appen kommer fram. Värdet lämnas som Googles standard: att stänga
-        // av det är ett produktval, inte en felrättning.
-        options.suspendSessionsWhenBackgrounded = true
+        // Produktbeslut i direktiv 03E: uppspelningen ska kunna fortsätta
+        // medan användaren gör annat på telefonen. Googles standard är `true`,
+        // vilket vilar sessionen så fort appen bakgrundas och var den första
+        // halvan av kedjan som gav felkod 106 i den fysiska testningen.
+        //
+        // `false` betyder bara att SDK:t inte sänker sessionen med flit. Det
+        // ger ingen exekveringstid i bakgrunden: iOS suspenderar appen ändå,
+        // och ingen background mode begärs. Mottagaren fortsätter spela av
+        // egen kraft, eftersom det är TV:n som hämtar strömmen — inte
+        // telefonen som skickar den. Ingen keep-alive, ingen timer och
+        // ingenting som håller appen vaken.
+        options.suspendSessionsWhenBackgrounded = false
         // Formen utan felparameter är den Google visar i sin Swift-dokumentation.
         // Den kastar ett undantag om kontexten redan är satt, därför vaktas
         // anropet av isSharedInstanceInitialized ovan.
@@ -305,8 +316,13 @@ final class GoogleCastEngine: NSObject, CastEngine {
         return CastFailure(code: value.code, message: message)
     }
 
-    fileprivate func attach(_ session: GCKSession, state: CastConnectionState, how: String) {
+    fileprivate func attach(_ session: GCKSession,
+                            state: CastConnectionState,
+                            origin: CastSessionOrigin,
+                            how: String) {
         suspended = false
+        sessionID = session.sessionID
+        sessionOrigin = origin
         mediaClient?.remove(self)
         mediaClient = session.remoteMediaClient
         mediaClient?.add(self)
@@ -329,6 +345,8 @@ final class GoogleCastEngine: NSObject, CastEngine {
         mediaClient?.remove(self)
         mediaClient = nil
         requestKinds = [:]
+        sessionID = nil
+        sessionOrigin = nil
         publishReadiness()
     }
 }
@@ -345,7 +363,8 @@ extension GoogleCastEngine: GCKDiscoveryManagerListener {
 
 extension GoogleCastEngine: GCKSessionManagerListener {
     func sessionManager(_ manager: GCKSessionManager, didStart session: GCKSession) {
-        attach(session, state: .connected, how: "Ny mottagarsession startad")
+        attach(session, state: .connected, origin: .started,
+               how: "Ny mottagarsession startad")
     }
 
     func sessionManager(_ manager: GCKSessionManager, didResumeSession session: GCKSession) {
@@ -353,7 +372,8 @@ extension GoogleCastEngine: GCKSessionManagerListener {
         // "handles the automatic resumption of suspended sessions" och väntar
         // en kort stund på att enheten upptäcks igen. Vi startar alltså aldrig
         // en egen återanslutningsslinga.
-        attach(session, state: .connected, how: "Session återupptagen av SDK:t (join lyckades)")
+        attach(session, state: .connected, origin: .resumed,
+               how: "Session återupptagen av SDK:t (join lyckades)")
     }
 
     func sessionManager(_ manager: GCKSessionManager,

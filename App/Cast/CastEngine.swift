@@ -14,6 +14,15 @@ protocol CastEngine: AnyObject {
     /// att ett kommando inte kan skickas på ett föråldrat tillstånd.
     var readiness: CastReceiverReadiness { get }
 
+    /// SDK:ts egen versionssträng, `kGCKFrameworkVersion`. Går bara att läsa
+    /// här: GoogleCastEngine är den enda filen som importerar SDK:t.
+    var sdkVersion: String { get }
+
+    /// Den aktuella sessionens id, och hur den kom till. Används för att
+    /// bevisa att en ny session verkligen är ny.
+    var sessionID: String? { get }
+    var sessionOrigin: CastSessionOrigin? { get }
+
     /// Initierar Cast-kontexten. Kastar om SDK:t vägrar. Anropas en gång.
     func initializeIfNeeded() throws
 

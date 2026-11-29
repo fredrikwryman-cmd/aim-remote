@@ -29,6 +29,10 @@
         <string>_CC1AD845._googlecast._tcp</string>
     </array>
     <key>TR_VARIANT</key><string>$(TR_VARIANT)</string>
+    <!-- Bakas in av CI sa att en testrapport gar att knyta till exakt den
+         kodrevision den kordes pa. Tom vid ett lokalt bygge, och redovisas da
+         som okand i stallet for att gissas. -->
+    <key>TR_COMMIT</key><string>$(TR_COMMIT)</string>
     <key>NSMicrophoneUsageDescription</key><string>TechRabbit Remote V2 skickar din rost till TV:n nar du startar mikrofonen.</string>
     <key>ITSAppUsesNonExemptEncryption</key><false/>
     <!-- Egen URL-rymd sa att V2-widgeten inte oppnar den stabila appen. -->

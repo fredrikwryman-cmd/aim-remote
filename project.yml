@@ -116,6 +116,9 @@ targets:
         CODE_SIGN_ENTITLEMENTS: V2/AiMRemoteV2.entitlements
         'CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]': V2/SimulatorV2.entitlements
         TR_VARIANT: v2
+        # Satts av CI vid arkivering. Tom harifran, sa ett lokalt bygge
+        # redovisar commiten som okand i stallet for att gissa.
+        TR_COMMIT: ''
       # Testvyn ar med i bada konfigurationerna av V2. Butiksbygget ar ett
       # annat mal och far den aldrig.
       configs:

@@ -19,6 +19,10 @@ private final class SessionEngine: CastEngine {
 
     var readiness: CastReceiverReadiness = .unavailable
 
+    var sdkVersion = "4.8.6-testdubbel"
+    var sessionID: String?
+    var sessionOrigin: CastSessionOrigin?
+
     var connectCalls: [String] = []
     var loadCalls: [CastMediaSource] = []
     var playCalls = 0

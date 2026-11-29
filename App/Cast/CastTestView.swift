@@ -12,15 +12,22 @@ import UIKit
 /// monospace-text, och den ska bytas ut när Cast en gång blir en riktig
 /// funktion.
 ///
+/// Sedan direktiv 03E är den automatiska testkörningen det första man ser.
+/// De manuella knapparna finns kvar bakom "Avancerat", eftersom de behövs när
+/// något ska provas för hand.
+///
 /// Inget innehållsskydd kringgås här: vyn spelar två öppna testadresser och
 /// kan inte mata in några andra.
 struct CastTestView: View {
     @ObservedObject var service: CastService
+    @ObservedObject var tests: CastTestController
     var close: () -> Void
 
     @State private var seekTarget: Double = 0
     @State private var volume: Double = 0.5
     @State private var copied = false
+    @State private var showAdvanced = false
+    @State private var showDiagnostics = false
 
     /// Markör som CI letar efter i den byggda binären. Den finns bara i den
     /// här filen, som bara kompileras när CAST_TESTVIEW är satt, så ett
@@ -59,18 +66,33 @@ struct CastTestView: View {
 
     private var canLoad: Bool { service.canLoadMedia }
     private var step: CastTestStep { service.step }
+    private var runner: CastTestRunner? { tests.runner }
 
     var body: some View {
         NavigationView {
             List {
-                stepSection
-                statusSection
-                sessionSection
-                playbackSection
-                deviceSection
-                mediaSection
-                transportSection
-                logSection
+                runSection
+                if let runner, !runner.results.isEmpty {
+                    summarySection(runner)
+                    resultsSection(runner)
+                    exportSection
+                }
+                if tests.needsReceiverChoice {
+                    chooserSection
+                }
+                advancedToggle
+                if showAdvanced {
+                    stepSection
+                    statusSection
+                    sessionSection
+                    playbackSection
+                    deviceSection
+                    mediaSection
+                    transportSection
+                }
+                if showAdvanced || showDiagnostics {
+                    logSection
+                }
             }
             .listStyle(.plain)
             .navigationTitle("Cast-test")
@@ -87,12 +109,140 @@ struct CastTestView: View {
         .background(Color(uiColor: .systemBackground))
     }
 
-    // MARK: - Nästa steg
+    // MARK: - Automatisk körning
 
-    /// Det sekventiella flödet. Visar var testet står och vad som ska göras
-    /// härnäst, så att ingenting behöver gissas.
+    private var runSection: some View {
+        Section("Automatisk testkörning") {
+            if let runner, runner.isRunning {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(runner.done) av \(runner.total) moment")
+                        .bold()
+                    ProgressView(value: Double(runner.done), total: Double(max(runner.total, 1)))
+                    Text(runner.message)
+                    Text("\(runner.passed) godkända · \(runner.failed) misslyckade · "
+                        + "\(runner.blocked) blockerade")
+                    Text(String(format: "förfluten tid %.0f s", runner.elapsed))
+                        .foregroundStyle(.secondary)
+                }
+                Button("Avbryt") { tests.cancel() }
+                    .foregroundStyle(.red)
+            } else {
+                Button {
+                    copied = false
+                    tests.run()
+                } label: {
+                    Text(runner == nil ? "KÖR ALLA TESTER" : "KÖR ALLA TESTER IGEN")
+                        .font(.system(size: 15, weight: .black, design: .monospaced))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.borderedProminent)
+                Text("Ha TV:n påslagen och telefonen på samma wifi. Ett moment ber dig "
+                    + "trycka hem en stund; allt annat sköter sig själv.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func summarySection(_ runner: CastTestRunner) -> some View {
+        Section("Resultat · \(runner.runID)") {
+            Text(runner.summary)
+                .bold()
+            row("utfall", runner.state.rawValue)
+            row("tid", String(format: "%.1f s", runner.elapsed))
+            row("godkända", "\(runner.passed)")
+            row("misslyckade", "\(runner.failed)")
+            row("blockerade", "\(runner.blocked)")
+            row("hoppade", "\(runner.skipped)")
+            row("manuella", "\(runner.manual)")
+            if let failure = runner.firstFailure {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Första felet: \(failure.id) \(failure.title)").bold()
+                    Text("förväntat: \(failure.expected)")
+                    Text("observerat: \(failure.observed)")
+                    if let note = failure.note {
+                        Text(note).foregroundStyle(.secondary)
+                    }
+                }
+                .textSelection(.enabled)
+            }
+        }
+    }
+
+    private func resultsSection(_ runner: CastTestRunner) -> some View {
+        Section("Samtliga moment") {
+            ForEach(runner.results) { result in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(result.id)  \(mark(result.status))  \(result.title)")
+                        .bold()
+                    Text("förväntat: \(result.expected)")
+                        .foregroundStyle(.secondary)
+                    Text("observerat: \(result.observed)")
+                    if let note = result.note {
+                        Text(note).foregroundStyle(.secondary)
+                    }
+                    Text(String(format: "%.1f s%@", result.seconds,
+                                result.attempts > 1 ? " · försök \(result.attempts)" : ""))
+                        .foregroundStyle(.secondary)
+                }
+                .textSelection(.enabled)
+            }
+        }
+    }
+
+    private var exportSection: some View {
+        Section("Rapport") {
+            Button(copied ? "Kopierat" : "Kopiera rapport") {
+                UIPasteboard.general.string = tests.shareText
+                copied = true
+            }
+            ShareLink(item: tests.shareText) {
+                Text("Dela rapport")
+            }
+            Button(showDiagnostics ? "Göm diagnostikloggen" : "Visa diagnostikloggen") {
+                showDiagnostics.toggle()
+            }
+        }
+    }
+
+    /// Visas bara när sviten stannade för att den inte vågade välja mottagare.
+    private var chooserSection: some View {
+        Section("Välj testmottagare") {
+            Text("Flera mottagare hittades och ingen är sparad. Testmotorn ansluter "
+                + "aldrig till en mottagare den inte fått pekat ut. Välj TV och kör igen.")
+                .foregroundStyle(.secondary)
+            ForEach(service.devices) { device in
+                Button("Välj \(device.name)") {
+                    tests.chooseReceiver(device)
+                }
+            }
+        }
+    }
+
+    private var advancedToggle: some View {
+        Section {
+            Button(showAdvanced ? "Göm avancerat" : "Avancerat: manuell diagnostik") {
+                showAdvanced.toggle()
+            }
+        }
+    }
+
+    private func mark(_ status: CastCheckStatus) -> String {
+        switch status {
+        case .pass: return "[PASS]"
+        case .fail: return "[FAIL]"
+        case .blocked: return "[BLOCKERAD]"
+        case .skipped: return "[HOPPAD]"
+        case .manual: return "[MANUELL]"
+        }
+    }
+
+    // MARK: - Nästa steg (manuellt läge)
+
+    /// Det sekventiella flödet för handpåläggning. Visar var ett manuellt test
+    /// står och vad som ska göras härnäst.
     private var stepSection: some View {
-        Section("Nästa steg") {
+        Section("Nästa steg (manuellt)") {
             VStack(alignment: .leading, spacing: 6) {
                 Text(step.number.map { "Steg \($0) av 7 · \(step.title)" } ?? step.title)
                     .bold()
@@ -111,7 +261,7 @@ struct CastTestView: View {
         Section("SDK och sökning") {
             row("flagga", Self.marker)
             row("kompilerad", CastFeature.testViewCompiledIn ? "ja" : "nej")
-            row("SDK", service.initialized ? "initierat" : "inte initierat")
+            row("SDK", service.initialized ? "initierat \(service.sdkVersion)" : "inte initierat")
             row("söker", service.connection == .discovering ? "ja" : "nej")
             row("vald mottagare", service.device.map { "\($0.name) · \($0.id)" } ?? "-")
         }
@@ -123,6 +273,8 @@ struct CastTestView: View {
     private var sessionSection: some View {
         Section("Session") {
             row("session", service.connection.rawValue)
+            row("sessions-id", service.sessionID ?? "-")
+            row("ursprung", service.sessionOrigin?.label ?? "-")
             row("beredskap", "\(service.readiness.rawValue) · \(service.readiness.label)")
             row("mediekanal", service.readiness == .ready ? "tillgänglig" : "inte tillgänglig")
             row("media går att ladda", canLoad ? "ja" : "nej")
@@ -168,16 +320,22 @@ struct CastTestView: View {
             Button("Leta") { service.startDiscovery() }
             Button("Sluta leta") { service.stopDiscovery() }
             ForEach(service.devices) { device in
-                Button {
-                    service.connect(to: device)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(device.name)
-                        Text("modell: \(device.model ?? "-")")
-                        Text("id: \(device.id)")
-                        Text("deviceID: \(device.deviceID)")
-                        Text("adress: \(device.address ?? "ger SDK:t inte")")
+                VStack(alignment: .leading, spacing: 4) {
+                    Button {
+                        service.connect(to: device)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(device.name)
+                            Text("modell: \(device.model ?? "-")")
+                            Text("id: \(device.id)")
+                            Text("deviceID: \(device.deviceID)")
+                            Text("adress: \(device.address ?? "ger SDK:t inte")")
+                        }
                     }
+                    Button("Välj som testmottagare") {
+                        tests.chooseReceiver(device)
+                    }
+                    .foregroundStyle(.secondary)
                 }
             }
             Button("Koppla från") { service.disconnect() }
@@ -232,13 +390,12 @@ struct CastTestView: View {
     // MARK: - Logg
 
     private var logSection: some View {
-        Section("Logg (\(service.log.count) av \(CastService.logLimit))") {
-            Button(copied ? "Kopierat" : "Kopiera allt") {
+        Section("Diagnostiklogg (\(service.log.count) av \(CastService.logLimit))") {
+            Button("Kopiera loggen") {
                 UIPasteboard.general.string = service.report
-                copied = true
             }
             ShareLink(item: service.report) {
-                Text("Dela som text")
+                Text("Dela loggen")
             }
             Button("Töm loggen") {
                 service.clearLog()

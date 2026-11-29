@@ -135,6 +135,14 @@ jobs:
             "$HEADERS/GCKRequest.h"
           echo "--- hlsVideoSegmentFormat pa builder och information"
           grep -rn "hlsVideoSegmentFormat" "$HEADERS" | head -10
+          # Direktiv 03E: bakgrundshanteringen ska verifieras mot installerad
+          # SDK. Skriver ut flaggans deklaration och dess dokumenterade
+          # standardvarde.
+          echo "--- suspendSessionsWhenBackgrounded"
+          grep -n -B 8 "suspendSessionsWhenBackgrounded" "$HEADERS/GCKCastOptions.h"
+          echo "--- vad vi faktiskt satter"
+          grep -n "suspendSessionsWhenBackgrounded\|stopReceiverApplicationWhenEndingSession" \
+            "$GITHUB_WORKSPACE/App/Cast/GoogleCastEngine.swift"
 
       - name: Select iPhone simulator
         run: python3 scripts/select_simulator.py >> "$GITHUB_ENV"

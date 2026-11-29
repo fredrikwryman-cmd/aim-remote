@@ -114,6 +114,23 @@ enum CastReceiverReadiness: String, Equatable {
     var canLoadMedia: Bool { self == .ready }
 }
 
+/// Hur den aktuella sessionen kom till. Skiljer en ny mottagarsession från
+/// att SDK:t anslöt till en som redan fanns, vilket behövs för att kunna
+/// bevisa att en gammal sessionsreferens inte återanvänds.
+enum CastSessionOrigin: String, Equatable, Codable {
+    /// `sessionManager:didStartSession:` — en ny session startades.
+    case started
+    /// `sessionManager:didResumeSession:` — SDK:t anslöt till en befintlig.
+    case resumed
+
+    var label: String {
+        switch self {
+        case .started: return "ny session"
+        case .resumed: return "återupptagen"
+        }
+    }
+}
+
 /// Uppspelningsläget. Speglar GCKMediaPlayerState.
 enum CastPlaybackState: String, Equatable {
     case unknown

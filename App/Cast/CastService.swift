@@ -65,6 +65,14 @@ final class CastService: ObservableObject {
     /// Sant när den gamla sessionen inte går att återansluta till och en ny
     /// måste startas för hand. Sätts av felkod 106 och dess släktingar.
     @Published private(set) var needsNewSession = false
+    /// Den aktuella sessionens id och hur den kom till. Läses ur motorn när
+    /// anslutningen etableras, så att en ny session går att skilja från en
+    /// återupptagen.
+    @Published private(set) var sessionID: String?
+    @Published private(set) var sessionOrigin: CastSessionOrigin?
+    /// Bara sessionsövergångarna, utan uppspelningsbrus. Rapporten vill ha
+    /// dem för sig.
+    @Published private(set) var transitions: [CastLogLine] = []
     /// Vilka testkällor som har laddats under den här sessionen.
     @Published private(set) var testedSources: Set<String> = []
     /// Om minst ett transportkommando har bekräftats.
@@ -95,6 +103,9 @@ final class CastService: ObservableObject {
     private var lastAttemptedDeviceID: String?
     /// Begäranden som ännu inte besvarats, för tidsgränsen.
     private var openRequests: Set<Int> = []
+    /// Den som vill veta när tillståndet ändrats. Testmotorn använder det i
+    /// stället för att vänta en bestämd tid.
+    private var observers: [UUID: () -> Void] = [:]
 
     init(engine: CastEngine,
          enabled: Bool = CastFeature.testViewCompiledIn,
@@ -111,6 +122,31 @@ final class CastService: ObservableObject {
             record("Cast är avstängd: CAST_TESTVIEW är inte kompilerad in.", code: Code.disabled)
         }
     }
+
+    // MARK: - Observation
+
+    /// Anmäler intresse för tillståndsändringar. Testmotorn driver sina
+    /// verifieringar på det här i stället för på väntetider.
+    @discardableResult
+    func addObserver(_ block: @escaping () -> Void) -> UUID {
+        let id = UUID()
+        observers[id] = block
+        return id
+    }
+
+    func removeObserver(_ id: UUID) {
+        observers[id] = nil
+    }
+
+    private func notifyObservers() {
+        for block in observers.values { block() }
+    }
+
+    /// SDK:ts versionssträng, för rapporten.
+    var sdkVersion: String { engine.sdkVersion }
+
+    /// Misslyckade anslutningsförsök i rad. Rapporten redovisar dem.
+    var reconnectAttempts: Int { connectAttempts }
 
     // MARK: - Beredskap
 
@@ -521,6 +557,17 @@ final class CastService: ObservableObject {
         if log.count > Self.logLimit {
             log.removeFirst(log.count - Self.logLimit)
         }
+        notifyObservers()
+    }
+
+    /// En sessionsövergång. Hamnar både i loggen och i den egna listan, som
+    /// rapporten redovisar utan uppspelningsbruset.
+    private func transition(_ text: String, code: Int? = nil) {
+        transitions.append(CastLogLine(date: now(), text: text, code: code))
+        if transitions.count > Self.logLimit {
+            transitions.removeFirst(transitions.count - Self.logLimit)
+        }
+        record(text, code: code)
     }
 }
 
@@ -545,14 +592,18 @@ extension CastService: CastEngineDelegate {
             needsNewSession = false
             suspendReason = nil
             failure = nil
-            record("Ansluten till \(self.device?.name ?? "okänd mottagare"). "
+            sessionID = engine.sessionID
+            sessionOrigin = engine.sessionOrigin
+            transition("Ansluten till \(self.device?.name ?? "okänd mottagare") · "
+                + "session \(sessionID ?? "utan id") · "
+                + "\(sessionOrigin?.label ?? "okänt ursprung"). "
                 + "Mottagarberedskap avgör om media går att ladda.")
         case .suspended:
             // Sessionen lever men får inte användas. Ingen nollställning av
             // mottagaren: SDK:t försöker återupprätta samma session.
             readiness = .unavailable
             sentCommand = nil
-            record("Sessionen vilar. Inga mediekommandon skickas förrän den återupptas.")
+            transition("Sessionen vilar. Inga mediekommandon skickas förrän den återupptas.")
         case .idle:
             pendingDeviceID = nil
             generation += 1
@@ -564,12 +615,16 @@ extension CastService: CastEngineDelegate {
             testedSources = []
             transportTested = false
             playback = CastPlayback()
-            record("Frånkopplad.")
+            transition("Frånkopplad. Tidigare session \(sessionID ?? "utan id") släppt.")
+            sessionID = nil
+            sessionOrigin = nil
         case .failed:
             pendingDeviceID = nil
             generation += 1
             readiness = .unavailable
-            record("Anslutningen föll.")
+            sessionID = nil
+            sessionOrigin = nil
+            transition("Anslutningen föll.")
         case .connecting, .discovering, .disconnecting:
             record("Läge: \(state.rawValue).")
         }
@@ -633,7 +688,13 @@ extension CastService: CastEngineDelegate {
             || playback.muted != self.playback.muted
             || playback.duration != self.playback.duration
         self.playback = playback
-        guard interesting else { return }
+        guard interesting else {
+            // Positionen rör sig utan att något loggas. Testmotorn måste
+            // ändå få veta: moment 14, 20 och 27 bevisar just att positionen
+            // ökar, och de ska inte behöva vänta på nästa loggrad.
+            notifyObservers()
+            return
+        }
         record(String(format: "Uppspelning: %@ · %.1f/%.1f s · volym %.2f%@",
                       playback.state.rawValue,
                       playback.position,

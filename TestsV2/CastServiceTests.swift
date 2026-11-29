@@ -37,6 +37,10 @@ private final class FakeCastEngine: CastEngine {
     /// en session utan beredskap är själva felet 03D rättar.
     var readiness: CastReceiverReadiness = .unavailable
 
+    var sdkVersion = "4.8.6-testdubbel"
+    var sessionID: String?
+    var sessionOrigin: CastSessionOrigin?
+
     func initializeIfNeeded() throws {
         initializeCalls += 1
         if let initializeError { throw initializeError }
@@ -93,7 +97,11 @@ private final class FakeCastEngine: CastEngine {
     }
 
     /// Ansluten med en användbar mediekanal: det vanliga lyckade fallet.
-    func reportUsableSession(device: CastDevice) {
+    /// Sessions-id sätts först, eftersom tjänsten läser det ur motorn när
+    /// anslutningen etableras.
+    func reportUsableSession(device: CastDevice, session: String = "s-1") {
+        sessionID = session
+        sessionOrigin = .started
         report(connection: .connected, device: device)
         report(readiness: .ready)
     }

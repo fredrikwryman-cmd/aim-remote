@@ -18,6 +18,11 @@ final class CastAppDelegate: NSObject, UIApplicationDelegate {
     /// Tjänsten testvyn läser. Egen livscykel, helt skild från TVConnection.
     let cast = CastService(engine: GoogleCastEngine())
 
+    /// Den automatiska testmotorn. Ägs här och inte av vyn: bakgrundsmomentet
+    /// kräver att körningen lever när produktägaren trycker hem, och att
+    /// stänga testvyn får inte avbryta en pågående svit.
+    lazy var tests = CastTestController(service: cast, sources: CastTestView.sources)
+
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         cast.start()
@@ -32,10 +37,14 @@ final class CastAppDelegate: NSObject, UIApplicationDelegate {
 
     func applicationDidEnterBackground(_ application: UIApplication) {
         cast.applicationDidEnterBackground()
+        // Testmotorn kan inte lägga appen i bakgrunden själv. Det här är
+        // enda sättet den får veta att produktägaren verkligen gjorde det.
+        tests.applicationDidEnterBackground()
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
         cast.applicationWillEnterForeground()
+        tests.applicationWillEnterForeground()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {

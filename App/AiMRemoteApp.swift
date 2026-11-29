@@ -55,7 +55,8 @@ struct AiMRemoteApp: App {
                     .zIndex(2)
                 }
                 if castTestViewOpen {
-                    CastTestView(service: castDelegate.cast) { castTestViewOpen = false }
+                    CastTestView(service: castDelegate.cast,
+                                 tests: castDelegate.tests) { castTestViewOpen = false }
                         .zIndex(3)
                 }
                 #endif
@@ -63,6 +64,12 @@ struct AiMRemoteApp: App {
             .task {
                 // Återanslutningen startar direkt, oavsett startskärmen.
                 connection.sceneBecameActive()
+                #if CAST_TESTVIEW
+                // Testmotorn får läsa fjärranslutningens läge, inget annat:
+                // protokollet den ser har ingenting att anropa. TVConnection
+                // är oförändrad.
+                castDelegate.tests.remote = TVConnectionSnapshot(connection: connection)
+                #endif
             }
             .onChange(of: scenePhase) { phase in
                 switch phase {
