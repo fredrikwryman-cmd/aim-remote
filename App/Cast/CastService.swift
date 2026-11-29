@@ -8,6 +8,11 @@ import Combine
 /// Tjänsten vet ingenting om TVConnection och det egna fjärrprotokollet. De
 /// två kan vara aktiva samtidigt, med egna statusar och egna fel, och ingen
 /// koppling sparas mellan en TV och en Cast-enhet.
+///
+/// Direktiv 03D: tre lägen hålls åtskilda. `devices` är upptäckta mottagare,
+/// `connection` är anslutningens läge och `readiness` är om mottagaren kan ta
+/// emot media. Ett mediekommando kräver båda de två senare, och beredskapen
+/// läses dessutom direkt ur SDK:t innan kommandot går.
 @MainActor
 final class CastService: ObservableObject {
     /// Hur en tidsgräns läggs på kö. Utbytbar så att testerna kan kalla fram
@@ -20,6 +25,16 @@ final class CastService: ObservableObject {
     /// Hur länge en anslutning får vara tyst innan den räknas som fallen.
     static let connectTimeout: Double = 15
 
+    /// Hur länge en begäran till mottagaren får vara obesvarad innan den
+    /// redovisas som obesvarad. Begäran avbryts inte: SDK:t äger den, och en
+    /// sen bekräftelse ska fortfarande kunna loggas.
+    static let requestTimeout: Double = 20
+
+    /// Hur många anslutningsförsök i rad som får göras mot samma mottagare
+    /// utan att någon lyckas. Skyddar mot en oändlig återanslutningsslinga:
+    /// efter taket måste användaren leta efter mottagare igen.
+    static let connectAttemptLimit = 3
+
     /// Egna felkoder. GCKErrorCode börjar på 0, så de egna är negativa och
     /// går inte att blanda ihop med SDK:ts.
     enum Code {
@@ -27,21 +42,39 @@ final class CastService: ObservableObject {
         static let disabled = -2
         static let invalidSource = -3
         static let timeout = -4
+        static let notReady = -5
+        static let staleSession = -6
+        static let attemptLimit = -7
     }
 
     @Published private(set) var devices: [CastDevice] = []
     @Published private(set) var connection: CastConnectionState = .idle
+    @Published private(set) var readiness: CastReceiverReadiness = .unavailable
     @Published private(set) var device: CastDevice?
     @Published private(set) var playback = CastPlayback()
     @Published private(set) var failure: CastFailure?
     @Published private(set) var log: [CastLogLine] = []
     @Published private(set) var initialized = false
 
+    /// Varför sessionen vilar, när den gör det.
+    @Published private(set) var suspendReason: CastSuspendReason?
+    /// Senaste kommandot som skickades till mottagaren.
+    @Published private(set) var lastCommand: String?
+    /// Senaste svaret mottagaren faktiskt bekräftade eller avvisade.
+    @Published private(set) var lastResult: CastRequestUpdate?
+    /// Sant när den gamla sessionen inte går att återansluta till och en ny
+    /// måste startas för hand. Sätts av felkod 106 och dess släktingar.
+    @Published private(set) var needsNewSession = false
+    /// Vilka testkällor som har laddats under den här sessionen.
+    @Published private(set) var testedSources: Set<String> = []
+    /// Om minst ett transportkommando har bekräftats.
+    @Published private(set) var transportTested = false
+
     /// Av när CAST_TESTVIEW inte är kompilerad in. Då initieras SDK:t aldrig
     /// och inga kommandon skickas.
     let enabled: Bool
 
-    static let logLimit = 200
+    static let logLimit = 400
 
     private let engine: CastEngine
     private let schedule: Schedule
@@ -57,6 +90,11 @@ final class CastService: ObservableObject {
     /// svarar med ett nytt uppspelningsläge, så att samma kommando inte
     /// skickas om medan vi väntar på svaret.
     private var sentCommand: String?
+    /// Misslyckade anslutningsförsök i rad mot samma mottagare.
+    private var connectAttempts = 0
+    private var lastAttemptedDeviceID: String?
+    /// Begäranden som ännu inte besvarats, för tidsgränsen.
+    private var openRequests: Set<Int> = []
 
     init(engine: CastEngine,
          enabled: Bool = CastFeature.testViewCompiledIn,
@@ -71,6 +109,39 @@ final class CastService: ObservableObject {
         engine.delegate = self
         if !enabled {
             record("Cast är avstängd: CAST_TESTVIEW är inte kompilerad in.", code: Code.disabled)
+        }
+    }
+
+    // MARK: - Beredskap
+
+    /// Sant bara när en session finns och mottagaren kan ta emot media.
+    /// Anslutning räcker inte: det var felet produktägaren såg, när testvyn
+    /// visade ansluten medan sessionen vilade.
+    var canLoadMedia: Bool {
+        connection == .connected && readiness.canLoadMedia && !needsNewSession
+    }
+
+    /// Nästa steg i det sekventiella testflödet, räknat ur verkligt tillstånd.
+    var step: CastTestStep {
+        if !initialized { return .initialize }
+        if needsNewSession { return .reconnect }
+        switch connection {
+        case .idle, .failed:
+            return devices.isEmpty ? .discover : .connect
+        case .discovering:
+            return devices.isEmpty ? .discover : .connect
+        case .connecting:
+            return .connecting
+        case .suspended:
+            return .suspendedWaiting
+        case .disconnecting:
+            return .ending
+        case .connected:
+            guard readiness.canLoadMedia else { return .confirmSession }
+            if !testedSources.contains("mp4") { return .loadMP4 }
+            if !testedSources.contains("hls") { return .loadHLS }
+            if !transportTested { return .transport }
+            return .endSession
         }
     }
 
@@ -99,12 +170,33 @@ final class CastService: ObservableObject {
         }
     }
 
+    /// Appen gick i bakgrunden. Loggas eftersom det är själva orsaken till
+    /// suspensionsskäl 1: SDK:t vilar sessionen när appen bakgrundas, och
+    /// försöker sedan ansluta till mottagarappen igen när appen kommer fram.
+    func applicationDidEnterBackground() {
+        record("Appen gick i bakgrunden. SDK:t vilar sessionen (skäl 1).")
+    }
+
+    func applicationWillEnterForeground() {
+        record("Appen kom fram igen. SDK:t försöker återuppta sessionen själv.")
+    }
+
+    func applicationWillTerminate() {
+        record("Appen avslutas.")
+    }
+
+    // MARK: - Upptäckt
+
     func startDiscovery() {
         guard ready(for: "startDiscovery") else { return }
         guard connection != .discovering else {
             record("startDiscovery ignorerad: letar redan.")
             return
         }
+        // Ett nytt letande är användarens uttryckliga omstart: räknaren för
+        // anslutningsförsök nollställs här och bara här.
+        connectAttempts = 0
+        lastAttemptedDeviceID = nil
         if connection == .idle || connection == .failed {
             connection = .discovering
         }
@@ -127,7 +219,7 @@ final class CastService: ObservableObject {
             record("connect ignorerad: en anslutning pågår redan.")
             return
         }
-        if connection == .connected, device?.id == selected.id {
+        if connection == .connected, device?.id == selected.id, !needsNewSession {
             record("connect ignorerad: redan ansluten till \(selected.name).")
             return
         }
@@ -136,11 +228,29 @@ final class CastService: ObservableObject {
                              message: "Enheten \(selected.name) finns inte bland de upptäckta."))
             return
         }
+        if lastAttemptedDeviceID != selected.id {
+            connectAttempts = 0
+            lastAttemptedDeviceID = selected.id
+        }
+        guard connectAttempts < Self.connectAttemptLimit else {
+            fail(CastFailure(code: Code.attemptLimit,
+                             message: "\(Self.connectAttemptLimit) anslutningsförsök i rad mot "
+                                 + "\(selected.name) har fallit. Leta efter mottagare igen innan nästa försök."))
+            return
+        }
+        connectAttempts += 1
         failure = nil
+        // En ny session begärd av användaren: den döda sessionen släpps.
+        needsNewSession = false
+        suspendReason = nil
+        testedSources = []
+        transportTested = false
         device = selected
         pendingDeviceID = selected.id
         connection = .connecting
-        record("Ansluter till \(selected.name) · \(selected.id).")
+        readiness = .unavailable
+        record("Ansluter till \(selected.name) · \(selected.id). "
+            + "Försök \(connectAttempts) av \(Self.connectAttemptLimit).")
         guard engine.connect(deviceID: selected.id) else {
             pendingDeviceID = nil
             connection = .failed
@@ -151,30 +261,49 @@ final class CastService: ObservableObject {
         armTimeout(for: selected)
     }
 
+    /// Startar om mot samma mottagare efter en session som inte går att
+    /// återansluta till. Användarens uttryckliga begäran, aldrig automatisk.
+    func reconnect() {
+        guard ready(for: "reconnect") else { return }
+        guard let selected = device else {
+            record("reconnect ignorerad: ingen mottagare är vald.")
+            return
+        }
+        guard devices.contains(where: { $0.id == selected.id }) else {
+            fail(CastFailure(code: Code.local,
+                             message: "\(selected.name) syns inte längre. Leta efter mottagare igen."))
+            return
+        }
+        record("Ny mottagarsession begärd för \(selected.name).")
+        connect(to: selected)
+    }
+
     func disconnect() {
         guard ready(for: "disconnect") else { return }
-        guard connection == .connected || connection == .connecting else {
+        guard connection == .connected || connection == .connecting || connection == .suspended else {
             record("disconnect ignorerad: ingen anslutning.")
             return
         }
         pendingDeviceID = nil
         generation += 1
         connection = .disconnecting
-        record("Kopplar från.")
+        readiness = .unavailable
+        record("Kopplar från. Mottagaren stoppar uppspelningen när bara en sändare är ansluten.")
         engine.disconnect()
     }
 
     /// Avslutar sessionen på mottagaren, inte bara den egna anslutningen.
     func endSession() {
         guard ready(for: "endSession") else { return }
-        guard connection == .connected else {
+        guard connection == .connected || connection == .suspended else {
             record("endSession ignorerad: ingen session.")
             return
         }
         pendingDeviceID = nil
         generation += 1
         connection = .disconnecting
-        record("Avslutar sessionen.")
+        readiness = .unavailable
+        record("Avslutar sessionen och stoppar mottagarappen.")
         engine.endSession()
     }
 
@@ -187,6 +316,7 @@ final class CastService: ObservableObject {
             guard self.pendingDeviceID == id, self.connection == .connecting else { return }
             self.pendingDeviceID = nil
             self.connection = .failed
+            self.readiness = .unavailable
             self.engine.disconnect()
             self.fail(CastFailure(code: Code.timeout,
                                   message: "Tidsgränsen gick ut för \(selected.name)."))
@@ -197,10 +327,7 @@ final class CastService: ObservableObject {
 
     func load(_ source: CastMediaSource) {
         guard ready(for: "load") else { return }
-        guard connection == .connected else {
-            fail(CastFailure(code: Code.local, message: "Ingen session: ingenting laddas."))
-            return
-        }
+        guard mediaAllowed("load") else { return }
         guard source.isPlayable else {
             fail(CastFailure(code: Code.invalidSource,
                              message: "Ogiltig mediekälla: \(source.url.absoluteString)"))
@@ -212,8 +339,12 @@ final class CastService: ObservableObject {
         }
         failure = nil
         loadedSourceID = source.id
+        testedSources.insert(source.id)
         playback.state = .loading
-        record("Laddar \(source.title) · \(source.contentType)\(source.isLive ? " · direkt" : "").")
+        lastCommand = "load \(source.id)"
+        record("Laddar \(source.title) · \(source.contentType)"
+            + "\(source.isLive ? " · direkt" : "")"
+            + "\(source.hlsSegment == .notHLS ? "" : " · HLS-segment \(source.hlsSegment.rawValue)").")
         engine.load(source)
     }
 
@@ -235,32 +366,31 @@ final class CastService: ObservableObject {
 
     func seek(to position: Double) {
         guard ready(for: "seek") else { return }
-        guard connection == .connected else {
-            record("seek ignorerad: ingen session.")
-            return
-        }
+        guard mediaAllowed("seek") else { return }
         guard position >= 0 else {
             fail(CastFailure(code: Code.invalidSource, message: "Sökning till negativ position."))
             return
         }
+        lastCommand = "seek"
         record(String(format: "Söker till %.1f s.", position))
         engine.seek(to: position)
     }
 
     func setVolume(_ volume: Float) {
         guard ready(for: "setVolume") else { return }
-        guard connection == .connected else {
-            record("setVolume ignorerad: ingen session.")
-            return
-        }
+        guard mediaAllowed("setVolume") else { return }
         let clamped = min(max(volume, 0), 1)
+        lastCommand = "volume"
         record(String(format: "Volym %.2f.", clamped))
         engine.setVolume(clamped)
     }
 
     func refreshStatus() {
         guard ready(for: "refreshStatus") else { return }
-        guard connection == .connected else { return }
+        guard connection == .connected, readiness.canLoadMedia else {
+            record("refreshStatus ignorerad: ingen användbar session.")
+            return
+        }
         engine.refreshStatus()
     }
 
@@ -270,10 +400,35 @@ final class CastService: ObservableObject {
         log = []
     }
 
-    /// Loggen som text, äldst först, avsedd att läsas och klistras in.
+    /// Loggen som text, äldst först, avsedd att läsas, kopieras och klistras
+    /// in. Innehåller bara det tjänsten själv skrivit: inga nycklar, tokens
+    /// eller autentiseringsuppgifter passerar någonsin loggen.
     var logText: String {
         guard !log.isEmpty else { return "Loggen är tom." }
         return log.map(\.line).joined(separator: "\n")
+    }
+
+    /// Loggen med ett huvud som säger vad som testades. Det här är vad
+    /// knappen "Kopiera allt" lägger på urklipp.
+    var report: String {
+        var lines: [String] = []
+        lines.append("TechRabbit Remote V2 · Cast-testlogg")
+        lines.append("variant: v2 · testvy: \(CastFeature.testViewCompiledIn ? "inbyggd" : "saknas")")
+        lines.append("initierad: \(initialized ? "ja" : "nej")")
+        lines.append("anslutning: \(connection.rawValue)")
+        lines.append("mottagarberedskap: \(readiness.rawValue) (\(readiness.label))")
+        lines.append("mottagare: \(device.map { "\($0.name) · \($0.model ?? "okänd modell")" } ?? "-")")
+        if let suspendReason {
+            lines.append("vilande, skäl: \(suspendReason.rawValue) \(suspendReason.name) · \(suspendReason.label)")
+        }
+        lines.append("uppspelning: \(playback.state.rawValue)")
+        if let lastCommand { lines.append("senaste kommando: \(lastCommand)") }
+        if let lastResult { lines.append("senaste resultat: \(lastResult.summary)") }
+        if let failure { lines.append("senaste fel: [\(failure.code)] \(failure.message)") }
+        lines.append("testade källor: \(testedSources.sorted().joined(separator: ", "))")
+        lines.append("")
+        lines.append(logText)
+        return lines.joined(separator: "\n")
     }
 
     // MARK: - Internt
@@ -292,15 +447,41 @@ final class CastService: ObservableObject {
         return true
     }
 
-    /// Gemensam kontroll för play, pause och stop: ansluten, och i ett läge
-    /// där kommandot betyder något. Ett upprepat kommando skrivs i loggen och
-    /// skickas inte vidare.
-    private func command(_ action: String, allowed: Set<CastPlaybackState>) -> Bool {
-        guard ready(for: action) else { return false }
-        guard connection == .connected else {
-            record("\(action) ignorerad: ingen session.")
+    /// Grinden före varje mediekommando. Kräver session, mottagarberedskap och
+    /// att den gamla sessionen inte är död. Beredskapen läses dessutom direkt
+    /// ur SDK:t, inte ur det publicerade värdet, så att ett kommando inte kan
+    /// gå på ett föråldrat tillstånd.
+    private func mediaAllowed(_ action: String) -> Bool {
+        guard !needsNewSession else {
+            fail(CastFailure(code: Code.staleSession,
+                             message: "\(action) avvisad: den gamla sessionen går inte att "
+                                 + "återansluta till. Starta en ny session."))
             return false
         }
+        guard connection == .connected else {
+            fail(CastFailure(code: Code.local,
+                             message: "\(action) avvisad: ingen session (läget är \(connection.rawValue))."))
+            return false
+        }
+        let live = engine.readiness
+        if live != readiness {
+            record("Mottagarberedskapen ändrades: \(readiness.rawValue) → \(live.rawValue).")
+            readiness = live
+        }
+        guard live.canLoadMedia else {
+            fail(CastFailure(code: Code.notReady,
+                             message: "\(action) avvisad: mottagaren är inte redo (\(live.label))."))
+            return false
+        }
+        return true
+    }
+
+    /// Gemensam kontroll för play, pause och stop: användbar session, och ett
+    /// läge där kommandot betyder något. Ett upprepat kommando skrivs i
+    /// loggen och skickas inte vidare.
+    private func command(_ action: String, allowed: Set<CastPlaybackState>) -> Bool {
+        guard ready(for: action) else { return false }
+        guard mediaAllowed(action) else { return false }
         guard allowed.contains(playback.state) else {
             record("\(action) ignorerad: läget är redan \(playback.state.rawValue).")
             return false
@@ -313,6 +494,7 @@ final class CastService: ObservableObject {
             return false
         }
         sentCommand = action
+        lastCommand = action
         record("\(action).")
         return true
     }
@@ -320,6 +502,18 @@ final class CastService: ObservableObject {
     private func fail(_ value: CastFailure) {
         failure = value
         record(value.message, code: value.code)
+        // Dokumenterad SDK-semantik: de här koderna betyder att mottagarappen
+        // inte körs och inte går att ansluta till igen. Sessionen är död och
+        // får inte återanvändas. 106 är koden från den fysiska testningen.
+        if CastErrorCode.cannotRejoin.contains(value.code) {
+            needsNewSession = true
+            readiness = .unavailable
+            if let meaning = CastErrorCode.meaning(value.code) {
+                record("Kod \(value.code): \(meaning)", code: value.code)
+            }
+            record("Sessionen är inte längre användbar. Ingen automatisk återanslutning görs: "
+                + "tryck Anslut igen när du vill starta en ny mottagarsession.")
+        }
     }
 
     private func record(_ text: String, code: Int? = nil) {
@@ -347,29 +541,99 @@ extension CastService: CastEngineDelegate {
         case .connected:
             pendingDeviceID = nil
             generation += 1
+            connectAttempts = 0
+            needsNewSession = false
+            suspendReason = nil
             failure = nil
-            record("Ansluten till \(self.device?.name ?? "okänd mottagare").")
+            record("Ansluten till \(self.device?.name ?? "okänd mottagare"). "
+                + "Mottagarberedskap avgör om media går att ladda.")
+        case .suspended:
+            // Sessionen lever men får inte användas. Ingen nollställning av
+            // mottagaren: SDK:t försöker återupprätta samma session.
+            readiness = .unavailable
+            sentCommand = nil
+            record("Sessionen vilar. Inga mediekommandon skickas förrän den återupptas.")
         case .idle:
             pendingDeviceID = nil
             generation += 1
             self.device = nil
             loadedSourceID = nil
             sentCommand = nil
+            readiness = .unavailable
+            suspendReason = nil
+            testedSources = []
+            transportTested = false
             playback = CastPlayback()
             record("Frånkopplad.")
         case .failed:
             pendingDeviceID = nil
             generation += 1
+            readiness = .unavailable
             record("Anslutningen föll.")
         case .connecting, .discovering, .disconnecting:
             record("Läge: \(state.rawValue).")
         }
     }
 
+    func castEngine(_ engine: CastEngine, didChangeReadiness readiness: CastReceiverReadiness) {
+        guard readiness != self.readiness else { return }
+        record("Mottagarberedskap: \(readiness.rawValue) (\(readiness.label)).")
+        self.readiness = readiness
+    }
+
+    func castEngine(_ engine: CastEngine, didSuspend reason: CastSuspendReason) {
+        suspendReason = reason
+        record("Sessionen vilar, skäl \(reason.rawValue) \(reason.name): \(reason.label).")
+    }
+
+    func castEngine(_ engine: CastEngine, didUpdateRequest update: CastRequestUpdate) {
+        record(update.line, code: update.failure?.code)
+        switch update.outcome {
+        case .sent:
+            openRequests.insert(update.id)
+            armRequestTimeout(update)
+        case .completed:
+            openRequests.remove(update.id)
+            lastResult = update
+            if update.kind == "play" || update.kind == "pause" || update.kind == "stop" {
+                transportTested = true
+            }
+        case .failed, .aborted:
+            openRequests.remove(update.id)
+            lastResult = update
+            // Ett obesvarat transportkommando ska inte blockera nästa försök.
+            sentCommand = nil
+        }
+    }
+
+    /// Tidsgräns för en begäran. Begäran avbryts inte: SDK:t äger den och en
+    /// sen bekräftelse ska fortfarande kunna loggas. Raden finns för att en
+    /// load som varken bekräftas eller faller annars inte syns alls.
+    private func armRequestTimeout(_ update: CastRequestUpdate) {
+        let id = update.id
+        let kind = update.kind
+        schedule(Self.requestTimeout) { [weak self] in
+            guard let self, self.openRequests.contains(id) else { return }
+            self.openRequests.remove(id)
+            self.record("\(kind): begäran \(id) obesvarad efter "
+                + "\(Int(Self.requestTimeout)) s. Mottagaren har inte svarat.",
+                code: Code.timeout)
+            self.sentCommand = nil
+        }
+    }
+
     func castEngine(_ engine: CastEngine, didUpdatePlayback playback: CastPlayback) {
         // Nytt läge betyder att mottagaren svarat: nästa kommando får gå.
         if playback.state != self.playback.state { sentCommand = nil }
+        // Bara meningsfulla ändringar loggas. En statusuppdatering som bara
+        // flyttar positionen några tiondelar skrev förr en rad var gång och
+        // tryckte ut sessionshändelserna ur den begränsade loggen.
+        let interesting = playback.state != self.playback.state
+            || playback.volume != self.playback.volume
+            || playback.muted != self.playback.muted
+            || playback.duration != self.playback.duration
         self.playback = playback
+        guard interesting else { return }
         record(String(format: "Uppspelning: %@ · %.1f/%.1f s · volym %.2f%@",
                       playback.state.rawValue,
                       playback.position,

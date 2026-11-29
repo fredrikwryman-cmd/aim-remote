@@ -9,6 +9,11 @@ import Foundation
 protocol CastEngine: AnyObject {
     var delegate: CastEngineDelegate? { get set }
 
+    /// Mottagarberedskapen just nu, läst ur SDK:t och inte ur ett sparat
+    /// värde. CastService frågar om den direkt före varje mediekommando, så
+    /// att ett kommando inte kan skickas på ett föråldrat tillstånd.
+    var readiness: CastReceiverReadiness { get }
+
     /// Initierar Cast-kontexten. Kastar om SDK:t vägrar. Anropas en gång.
     func initializeIfNeeded() throws
 
@@ -16,7 +21,8 @@ protocol CastEngine: AnyObject {
     func stopDiscovery()
 
     /// Startar en session mot enheten. `false` när SDK:t inte tar emot
-    /// begäran, till exempel när id:t inte längre finns bland de upptäckta.
+    /// begäran, till exempel när id:t inte längre finns bland de upptäckta
+    /// eller när en session redan är etablerad.
     func connect(deviceID: String) -> Bool
     func disconnect()
     func endSession()
@@ -37,6 +43,17 @@ protocol CastEngine: AnyObject {
 protocol CastEngineDelegate: AnyObject {
     func castEngine(_ engine: CastEngine, didUpdateDevices devices: [CastDevice])
     func castEngine(_ engine: CastEngine, didChangeConnection state: CastConnectionState, device: CastDevice?)
+
+    /// Mottagarberedskapen ändrades. Skild från anslutningsläget: en session
+    /// kan finnas utan en användbar mediekanal.
+    func castEngine(_ engine: CastEngine, didChangeReadiness readiness: CastReceiverReadiness)
+
+    /// Sessionen vilar. Skälet är GCKConnectionSuspendReason.
+    func castEngine(_ engine: CastEngine, didSuspend reason: CastSuspendReason)
+
+    /// En begäran skickades, bekräftades, föll eller avbröts.
+    func castEngine(_ engine: CastEngine, didUpdateRequest update: CastRequestUpdate)
+
     func castEngine(_ engine: CastEngine, didUpdatePlayback playback: CastPlayback)
     func castEngine(_ engine: CastEngine, didFail failure: CastFailure)
     func castEngine(_ engine: CastEngine, didLog text: String, code: Int?)

@@ -32,6 +32,11 @@ private final class FakeCastEngine: CastEngine {
     /// Sätts när SDK:t inte ska ta emot anslutningen.
     var connectAccepts = true
 
+    /// Mottagarberedskapen tjänsten läser direkt ur motorn före varje
+    /// mediekommando. Den sätts av testet, aldrig av `report(connection:)`:
+    /// en session utan beredskap är själva felet 03D rättar.
+    var readiness: CastReceiverReadiness = .unavailable
+
     func initializeIfNeeded() throws {
         initializeCalls += 1
         if let initializeError { throw initializeError }
@@ -71,6 +76,26 @@ private final class FakeCastEngine: CastEngine {
 
     func report(failure: CastFailure) {
         delegate?.castEngine(self, didFail: failure)
+    }
+
+    /// Sätter beredskapen och rapporterar den, som motorn gör.
+    func report(readiness value: CastReceiverReadiness) {
+        readiness = value
+        delegate?.castEngine(self, didChangeReadiness: value)
+    }
+
+    func report(suspend reason: CastSuspendReason) {
+        delegate?.castEngine(self, didSuspend: reason)
+    }
+
+    func report(request update: CastRequestUpdate) {
+        delegate?.castEngine(self, didUpdateRequest: update)
+    }
+
+    /// Ansluten med en användbar mediekanal: det vanliga lyckade fallet.
+    func reportUsableSession(device: CastDevice) {
+        report(connection: .connected, device: device)
+        report(readiness: .ready)
     }
 }
 
@@ -118,7 +143,11 @@ final class CastServiceTests: XCTestCase {
         service.startDiscovery()
         engine.report(devices: [alpha, beta])
         service.connect(to: alpha)
-        engine.report(connection: .connected, device: alpha)
+        // Ansluten OCH redo. Beredskapen rapporteras uttryckligen: efter
+        // direktiv 03D räcker inte anslutningen för att få ladda media, så
+        // hjälparen måste visa hela det lyckade fallet. Testerna som provar
+        // ansluten utan beredskap bygger upp tillståndet själva.
+        engine.reportUsableSession(device: alpha)
         return (service, engine, clock)
     }
 

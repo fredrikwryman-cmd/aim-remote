@@ -12,7 +12,10 @@ import GoogleCast
 /// Lyssnarmetoderna bär de Swift-namn kompilatorn kräver för Googles
 /// Objective-C-protokoll. Namnen är hämtade ur Swift 6-felmeddelandena från
 /// bygget mot 4.8.6, inte gissade: en `@objc`-selektor räcker inte, Swift
-/// kräver att även Swift-namnet matchar det valfria kravet.
+/// kräver att även Swift-namnet matchar det valfria kravet. Av samma skäl
+/// lades inga nya valfria lyssnarmetoder till i direktiv 03D: de fem
+/// sessionsövergångarna direktivet kräver (start, resume, suspend, end, fail)
+/// täcks av de signaturer som redan bevisats bygga mot 4.8.6.
 @MainActor
 final class GoogleCastEngine: NSObject, CastEngine {
     weak var delegate: CastEngineDelegate?
@@ -23,7 +26,35 @@ final class GoogleCastEngine: NSObject, CastEngine {
 
     private var sessions: GCKSessionManager?
     private var discovery: GCKDiscoveryManager?
-    private weak var mediaClient: GCKRemoteMediaClient?
+
+    /// Mediekanalen. Stark med avsikt: var den svag kunde den nollställas av
+    /// sig själv när sessionen föll, utan att någon övergång rapporterades,
+    /// och ovanför hade anslutningen fortsatt se levande ut. Den nollställs
+    /// nu bara i `detach()`, så varje förlust av mediekanalen går genom en
+    /// rapporterad beredskapsändring.
+    private var mediaClient: GCKRemoteMediaClient?
+
+    /// Sant mellan `didSuspend` och nästa `didStart`/`didResume`. En vilande
+    /// session får inte räknas som användbar.
+    private var suspended = false
+
+    /// Begäran-id till vad begäran var, så att svaret går att namnge i
+    /// loggen. GCKRequestDelegate får bara tillbaka GCKRequest.
+    private var requestKinds: [Int: String] = [:]
+
+    // MARK: - Beredskap
+
+    /// Läses direkt ur SDK:t varje gång, aldrig ur ett sparat värde.
+    var readiness: CastReceiverReadiness {
+        guard let session = sessions?.currentSession else { return .unavailable }
+        guard !suspended else { return .unavailable }
+        guard session.remoteMediaClient != nil, mediaClient != nil else { return .preparing }
+        return .ready
+    }
+
+    private func publishReadiness() {
+        delegate?.castEngine(self, didChangeReadiness: readiness)
+    }
 
     // MARK: - Initiering
 
@@ -41,6 +72,11 @@ final class GoogleCastEngine: NSObject, CastEngine {
         options.disableAnalyticsLogging = true
         // "Avsluta session" ska stoppa mottagaren, inte bara lämna den.
         options.stopReceiverApplicationWhenEndingSession = true
+        // Googles dokumenterade standard. Den är orsaken till att sessionen
+        // vilar med skäl 1 (AppBackgrounded) när appen går i bakgrunden, och
+        // till att SDK:t sedan försöker ansluta till mottagarappen igen när
+        // appen kommer fram. Värdet lämnas som Googles standard: att stänga
+        // av det är ett produktval, inte en felrättning.
         options.suspendSessionsWhenBackgrounded = true
         // Formen utan felparameter är den Google visar i sin Swift-dokumentation.
         // Den kastar ett undantag om kontexten redan är satt, därför vaktas
@@ -48,11 +84,18 @@ final class GoogleCastEngine: NSObject, CastEngine {
         GCKCastContext.setSharedInstanceWith(options)
         attachIfNeeded()
         delegate?.castEngine(self, didLog: "GoogleCast \(kGCKFrameworkVersion).", code: nil)
+        delegate?.castEngine(self,
+                             didLog: "Mottagarapp \(applicationID) (Default Media Receiver).",
+                             code: nil)
     }
 
     private func attachIfNeeded() {
         guard sessions == nil else { return }
         let context = GCKCastContext.sharedInstance()
+        // GCKSessionManager och GCKDiscoveryManager håller sina lyssnare
+        // svagt ("The listener is weakly held, so the app must retain it").
+        // Den här motorn hålls stark av CastService, som hålls stark av
+        // appdelegaten, så kedjan lever hela appens livstid.
         context.sessionManager.add(self)
         context.discoveryManager.add(self)
         sessions = context.sessionManager
@@ -102,14 +145,29 @@ final class GoogleCastEngine: NSObject, CastEngine {
 
     // MARK: - Session
 
+    /// Startar en ny mottagarsession. `startSession(with:)` svarar `false` när
+    /// en session redan är etablerad, vilket är SDK:ts egen vakt mot dubbla
+    /// sessioner.
     func connect(deviceID: String) -> Bool {
         guard let sessions, let device = discovery?.device(withUniqueID: deviceID) else {
             return false
         }
+        if sessions.currentSession != nil {
+            // En död session som ännu inte avslutats skulle få
+            // startSession att svara false. Den städas bort först, så att
+            // ingen gammal sessionsreferens återanvänds.
+            delegate?.castEngine(self,
+                                 didLog: "En tidigare session fanns kvar och avslutas före den nya.",
+                                 code: nil)
+            _ = sessions.endSessionAndStopCasting(false)
+        }
+        suspended = false
         return sessions.startSession(with: device)
     }
 
-    /// Lämnar mottagaren igång och kopplar bara från den här telefonen.
+    /// Lämnar mottagaren igång och kopplar bara från den här telefonen. Med
+    /// bara en ansluten sändare stoppar mottagaren ändå uppspelningen: det är
+    /// SDK:ts dokumenterade beteende och går inte att välja bort.
     func disconnect() {
         _ = sessions?.endSessionAndStopCasting(false)
     }
@@ -122,52 +180,96 @@ final class GoogleCastEngine: NSObject, CastEngine {
     // MARK: - Media
 
     func load(_ source: CastMediaSource) {
-        guard let client = mediaClient else {
+        guard let client = mediaClient, readiness.canLoadMedia else {
             delegate?.castEngine(self,
-                                 didFail: CastFailure(code: GCKErrorCode.noMediaSession.rawValue,
-                                                      message: "Ingen mediekanal."))
+                                 didFail: CastFailure(code: CastErrorCode.noMediaSession,
+                                                      message: "Ingen användbar mediekanal: ingenting laddas."))
+            publishReadiness()
             return
         }
         let media = GCKMediaInformationBuilder(contentURL: source.url)
         media.contentID = source.url.absoluteString
         media.contentType = source.contentType
         media.streamType = source.isLive ? .live : .buffered
+        // Metadata är valfri enligt Googles dokumentation, men mottagaren
+        // visar titeln medan den buffrar, vilket gör det synligt på TV:n att
+        // laddningen faktiskt nådde fram.
+        let metadata = GCKMediaMetadata(metadataType: .movie)
+        metadata.setString(source.title, forKey: kGCKMetadataKeyTitle)
+        media.metadata = metadata
+        // GCKHLSVideoSegmentFormat, SDK 4.8.6: Undefined 0, MPEG2_TS 1,
+        // FMP4 2. Värdena sätts via rawValue eftersom de numeriska värdena är
+        // avlästa ur Googles referens, medan Swift-stavningen av namnen inte
+        // är verifierad mot 4.8.6. Google dokumenterar inte vad mottagaren
+        // gör när fältet lämnas Undefined, så det sätts uttryckligen för en
+        // HLS-källa.
+        switch source.hlsSegment {
+        case .notHLS:
+            break
+        case .mpeg2TS:
+            if let format = GCKHLSVideoSegmentFormat(rawValue: 1) {
+                media.hlsVideoSegmentFormat = format
+            }
+        case .fragmentedMP4:
+            if let format = GCKHLSVideoSegmentFormat(rawValue: 2) {
+                media.hlsVideoSegmentFormat = format
+            }
+        }
         let request = GCKMediaLoadRequestDataBuilder()
         request.mediaInformation = media.build()
         request.autoplay = NSNumber(value: true)
-        client.loadMedia(with: request.build()).delegate = self
+        track(client.loadMedia(with: request.build()), kind: "load \(source.id)")
     }
 
     func play() {
-        mediaClient?.play().delegate = self
+        guard let client = mediaClient else { return }
+        track(client.play(), kind: "play")
     }
 
     func pause() {
-        mediaClient?.pause().delegate = self
+        guard let client = mediaClient else { return }
+        track(client.pause(), kind: "pause")
     }
 
     func stop() {
-        mediaClient?.stop().delegate = self
+        guard let client = mediaClient else { return }
+        track(client.stop(), kind: "stop")
     }
 
     func seek(to position: Double) {
+        guard let client = mediaClient else { return }
         let options = GCKMediaSeekOptions()
         options.interval = position
         options.relative = false
         options.resumeState = .unchanged
-        mediaClient?.seek(with: options).delegate = self
+        track(client.seek(with: options), kind: "seek")
     }
 
     func setVolume(_ volume: Float) {
         // Mottagarens egen volym, inte strömmens: det är den knapparna på
         // enheten styr och den som testvyn visar.
-        sessions?.currentSession?.setDeviceVolume(volume).delegate = self
+        guard let session = sessions?.currentSession else { return }
+        track(session.setDeviceVolume(volume), kind: "volume")
     }
 
     func refreshStatus() {
         guard let client = mediaClient else { return }
-        client.requestStatus().delegate = self
+        track(client.requestStatus(), kind: "status")
         publishPlayback(client.mediaStatus, from: client)
+    }
+
+    /// Kopplar svaret till begäran och rapporterar att den gick ut. Utan det
+    /// här syntes bara fel: en load som lyckades gav ingen rad alls.
+    private func track(_ request: GCKRequest, kind: String) {
+        let id = Int(request.requestID)
+        requestKinds[id] = kind
+        request.delegate = self
+        delegate?.castEngine(self, didUpdateRequest: CastRequestUpdate(id: id, kind: kind, outcome: .sent))
+    }
+
+    private func kind(of request: GCKRequest) -> (id: Int, kind: String) {
+        let id = Int(request.requestID)
+        return (id, requestKinds[id] ?? "begäran")
     }
 
     fileprivate func publishPlayback(_ status: GCKMediaStatus?, from client: GCKRemoteMediaClient) {
@@ -203,11 +305,21 @@ final class GoogleCastEngine: NSObject, CastEngine {
         return CastFailure(code: value.code, message: message)
     }
 
-    fileprivate func attach(_ session: GCKSession, state: CastConnectionState) {
+    fileprivate func attach(_ session: GCKSession, state: CastConnectionState, how: String) {
+        suspended = false
         mediaClient?.remove(self)
         mediaClient = session.remoteMediaClient
         mediaClient?.add(self)
-        delegate?.castEngine(self, didChangeConnection: state, device: Self.describe(session.device))
+        let device = Self.describe(session.device)
+        delegate?.castEngine(self, didLog: "\(how): \(device.name) · session \(session.sessionID ?? "utan id").", code: nil)
+        if mediaClient == nil {
+            // Session utan mediekanal. Den får inte redovisas som användbar.
+            delegate?.castEngine(self,
+                                 didLog: "Sessionen har ingen mediekanal: inga mediekommandon går att skicka.",
+                                 code: nil)
+        }
+        delegate?.castEngine(self, didChangeConnection: state, device: device)
+        publishReadiness()
         if let client = mediaClient {
             publishPlayback(client.mediaStatus, from: client)
         }
@@ -216,6 +328,8 @@ final class GoogleCastEngine: NSObject, CastEngine {
     fileprivate func detach() {
         mediaClient?.remove(self)
         mediaClient = nil
+        requestKinds = [:]
+        publishReadiness()
     }
 }
 
@@ -231,25 +345,31 @@ extension GoogleCastEngine: GCKDiscoveryManagerListener {
 
 extension GoogleCastEngine: GCKSessionManagerListener {
     func sessionManager(_ manager: GCKSessionManager, didStart session: GCKSession) {
-        attach(session, state: .connected)
+        attach(session, state: .connected, how: "Ny mottagarsession startad")
     }
 
     func sessionManager(_ manager: GCKSessionManager, didResumeSession session: GCKSession) {
-        attach(session, state: .connected)
+        // Återupptagningen sköts av SDK:t självt: GCKSessionManager
+        // "handles the automatic resumption of suspended sessions" och väntar
+        // en kort stund på att enheten upptäcks igen. Vi startar alltså aldrig
+        // en egen återanslutningsslinga.
+        attach(session, state: .connected, how: "Session återupptagen av SDK:t (join lyckades)")
     }
 
     func sessionManager(_ manager: GCKSessionManager,
                         didFailToStart session: GCKSession,
                         withError error: any Error) {
         detach()
+        let failure = Self.describe(error)
         delegate?.castEngine(self, didChangeConnection: .failed, device: nil)
-        delegate?.castEngine(self, didFail: Self.describe(error))
+        delegate?.castEngine(self, didFail: failure)
     }
 
     func sessionManager(_ manager: GCKSessionManager,
                         didEnd session: GCKSession,
                         withError error: (any Error)?) {
         detach()
+        suspended = false
         if let error {
             delegate?.castEngine(self, didFail: Self.describe(error))
         }
@@ -259,7 +379,15 @@ extension GoogleCastEngine: GCKSessionManagerListener {
     func sessionManager(_ manager: GCKSessionManager,
                         didSuspend session: GCKSession,
                         with reason: GCKConnectionSuspendReason) {
-        delegate?.castEngine(self, didLog: "Sessionen vilar, skäl \(reason.rawValue).", code: nil)
+        // Före 03D skrevs bara en loggrad här. Anslutningsläget stod kvar på
+        // "connected", så testvyn visade ansluten medan sessionen vilade och
+        // medieknapparna var aktiva. Nu rapporteras ett eget läge och
+        // beredskapen faller.
+        suspended = true
+        let named = CastSuspendReason.from(reason.rawValue)
+        delegate?.castEngine(self, didSuspend: named)
+        delegate?.castEngine(self, didChangeConnection: .suspended, device: nil)
+        publishReadiness()
     }
 
     func sessionManager(_ manager: GCKSessionManager,
@@ -282,13 +410,32 @@ extension GoogleCastEngine: GCKRemoteMediaClientListener {
 // MARK: - Begäranden
 
 extension GoogleCastEngine: GCKRequestDelegate {
+    func requestDidComplete(_ request: GCKRequest) {
+        let found = kind(of: request)
+        requestKinds[found.id] = nil
+        delegate?.castEngine(self,
+                             didUpdateRequest: CastRequestUpdate(id: found.id,
+                                                                 kind: found.kind,
+                                                                 outcome: .completed))
+    }
+
     func request(_ request: GCKRequest, didFailWithError error: GCKError) {
-        delegate?.castEngine(self, didFail: Self.describe(error))
+        let found = kind(of: request)
+        requestKinds[found.id] = nil
+        let failure = Self.describe(error)
+        delegate?.castEngine(self,
+                             didUpdateRequest: CastRequestUpdate(id: found.id,
+                                                                 kind: found.kind,
+                                                                 outcome: .failed(failure)))
+        delegate?.castEngine(self, didFail: failure)
     }
 
     func request(_ request: GCKRequest, didAbortWith abortReason: GCKRequestAbortReason) {
+        let found = kind(of: request)
+        requestKinds[found.id] = nil
         delegate?.castEngine(self,
-                             didLog: "Begäran \(request.requestID) avbröts, skäl \(abortReason.rawValue).",
-                             code: nil)
+                             didUpdateRequest: CastRequestUpdate(id: found.id,
+                                                                 kind: found.kind,
+                                                                 outcome: .aborted(reason: abortReason.rawValue)))
     }
 }

@@ -6,6 +6,11 @@ import UIKit
 /// återupptagning av en session efter omstart ska fungera. Det finns ingen
 /// dokumenterad lat initiering, så den sker här.
 ///
+/// Delegaten äger `CastService` och lever hela appens livstid. Det är
+/// avsiktligt: GCKSessionManager håller sina lyssnare svagt, så motorn måste
+/// hållas stark någonstans, och SwiftUI-vyns livscykel får inte styra
+/// sessionen. Att stänga testvyn avslutar alltså ingen session.
+///
 /// Delegaten kompileras bara in när CAST_TESTVIEW är satt. Butiksbygget har
 /// ingen appdelegat och initierar aldrig Cast.
 @MainActor
@@ -17,6 +22,24 @@ final class CastAppDelegate: NSObject, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         cast.start()
         return true
+    }
+
+    // Livscykeln loggas, eftersom den är själva orsaken till
+    // suspensionsskäl 1: SDK:t vilar sessionen när appen bakgrundas och
+    // försöker ansluta till mottagarappen igen när appen kommer fram. Utan de
+    // här raderna gick det inte att se i loggen varför sessionen vilade.
+    // Ingenting styrs härifrån: återupptagningen sköter SDK:t självt.
+
+    func applicationDidEnterBackground(_ application: UIApplication) {
+        cast.applicationDidEnterBackground()
+    }
+
+    func applicationWillEnterForeground(_ application: UIApplication) {
+        cast.applicationWillEnterForeground()
+    }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        cast.applicationWillTerminate()
     }
 }
 

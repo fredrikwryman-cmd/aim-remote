@@ -103,6 +103,39 @@ jobs:
           RESOLVED=AiMRemote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
           if [ -f "$RESOLVED" ]; then cat "$RESOLVED"; fi
 
+      # Direktiv 03D kraver att SDK-semantiken verifieras mot den installerade
+      # versionen och inte gissas utifran en annan. Steget letar upp de
+      # faktiska headerfilerna i den upplosta GoogleCast-artefakten och
+      # skriver ut de deklarationer koden resonerar om: felkoderna 104-107,
+      # suspensionsskalen och HLS-segmentformaten. Bara lasning.
+      - name: Verify Cast SDK declarations against the installed headers
+        continue-on-error: true
+        run: |
+          HEADERS=$(find ~/Library/Developer/Xcode/DerivedData build \
+            -path "*GoogleCast.framework/Headers" -type d 2>/dev/null | head -1)
+          if [ -z "$HEADERS" ]; then
+            echo "Hittade inga GoogleCast-headers att jamfora mot."
+            exit 0
+          fi
+          echo "Headers: $HEADERS"
+          echo "--- kGCKFrameworkVersion"
+          grep -rh "kGCKFrameworkVersion" "$HEADERS" | head -5
+          echo "--- GCKConnectionSuspendReason"
+          sed -n "/GCKConnectionSuspendReason) {/,/};/p" "$HEADERS/GCKCommon.h"
+          echo "--- GCKErrorCode 104-107 och 21/32"
+          grep -nE "ApplicationNotRunning[A-Za-z]* = |NoMediaSession = |MediaLoadFailed = " \
+            "$HEADERS/GCKError.h"
+          echo "--- GCKHLSVideoSegmentFormat"
+          sed -n "/GCKHLSVideoSegmentFormat) {/,/};/p" "$HEADERS/GCKHLSVideoSegmentFormat.h"
+          echo "--- GCKSessionManagerListener, de signaturer vi implementerar"
+          grep -nE "didStartSession|didResumeSession|didSuspendSession|didFailToStartSession|didEndSession" \
+            "$HEADERS/GCKSessionManager.h"
+          echo "--- GCKRequestDelegate"
+          grep -nE "requestDidComplete|didFailWithError|didAbortWithReason" \
+            "$HEADERS/GCKRequest.h"
+          echo "--- hlsVideoSegmentFormat pa builder och information"
+          grep -rn "hlsVideoSegmentFormat" "$HEADERS" | head -10
+
       - name: Select iPhone simulator
         run: python3 scripts/select_simulator.py >> "$GITHUB_ENV"
 
