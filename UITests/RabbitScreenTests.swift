@@ -23,37 +23,53 @@ final class RabbitScreenTests: XCTestCase {
             .firstMatch
     }
 
+    /// Väntar tills elementet är borta ur trädet. XCTNSPredicateExpectation i
+    /// stället för waitForNonExistence, så att testet bygger på varje SDK.
+    @discardableResult
+    private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: element)
+        return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
+    }
+
     func testTheRabbitMeetsTheUserAndTheRemoteFitsTheScreen() {
         let app = launch()
-        let head = rabbit(app)
-        XCTAssertTrue(head.waitForExistence(timeout: 90),
+        XCTAssertTrue(rabbit(app).waitForExistence(timeout: 90),
                       "Kaninskärmen kom aldrig upp.")
 
-        let remote = app.buttons["Fjärr"]
-        let firstRun = app.buttons["Fortsätt till fjärrkontrollen"]
-
-        // Tre tryck inom 1,5 s låser upp. Frågor till appen tar tid, så de tre
-        // trycken görs i rad utan frågor emellan. Rinner en serie ut på en
-        // långsam simulator börjar räkningen om av sig själv, och då är det
-        // ofarligt att göra om den.
-        head.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        // Tre tryck inom 1,5 s låser upp. Varje fråga till appen tar tid, så
+        // kaninens läge läses EN gång och trycken går sedan på en fast punkt
+        // på skärmen. Då hinner de tre trycken in i fönstret även på en
+        // långsam simulator. Rinner en serie ut börjar räkningen om av sig
+        // själv, och då är det ofarligt att göra om omgången.
+        //
+        // Upplåsningen mäts på att kaninen försvinner, inte på att fjärren
+        // dyker upp: fjärren ligger kvar i trädet bakom kaninlagret hela
+        // tiden, så den säger ingenting om att skärmen låstes upp. Det var
+        // felet som fällde körning 47042739856.
         var rounds = 0
-        while rounds < 6, !remote.exists, !firstRun.exists {
-            head.tap()
-            head.tap()
-            head.tap()
+        while rounds < 8, rabbit(app).exists {
+            let box = rabbit(app).frame
+            let origin = app.frame.origin
+            let point = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: box.midX - origin.x, dy: box.midY - origin.y))
+            point.tap()
+            point.tap()
+            point.tap()
             rounds += 1
+            waitUntilGone(rabbit(app), timeout: 3)
         }
+        XCTAssertFalse(rabbit(app).exists,
+                       "Kaninen låstes aldrig upp efter \(rounds) omgångar tryck, "
+                       + "och ligger kvar i tillgänglighetsträdet.")
 
         // Har appen aldrig varit igång på simulatorn visas R01 efter kaninen,
         // precis som förut. Den skärmen hör inte till det här testet.
+        let firstRun = app.buttons["Fortsätt till fjärrkontrollen"]
         if firstRun.waitForExistence(timeout: 5) { firstRun.tap() }
-        XCTAssertTrue(remote.waitForExistence(timeout: 30),
-                      "Fjärren kom aldrig fram efter \(rounds) omgångar tryck.")
 
-        // Kaninlagret får inte ligga kvar för VoiceOver när fjärren är framme.
-        XCTAssertFalse(rabbit(app).exists,
-                       "Kaninen ligger kvar i tillgänglighetsträdet.")
+        let remote = app.buttons["Fjärr"]
+        XCTAssertTrue(remote.waitForExistence(timeout: 30), "Fjärren kom aldrig fram.")
 
         let screen = app.frame
         for name in ["Fjärr", "Inställningar", "Slå på eller av TV:n",
