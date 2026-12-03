@@ -185,27 +185,26 @@ final class TRShineMotion: ObservableObject {
     @Published private(set) var position = TRCanvas.Shine.center
     @Published private(set) var fade: Double = 1
 
-    private let motion = CMMotionManager()
     private var link: CADisplayLink?
     private var dynamics = TRShineDynamics()
 
     func start() {
-        guard link == nil, motion.isDeviceMotionAvailable else { return }
-        motion.deviceMotionUpdateInterval = 1.0 / 60
-        motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
+        guard link == nil, TRDeviceMotion.shared.isAvailable else { return }
+        TRDeviceMotion.shared.start()
         let l = CADisplayLink(target: self, selector: #selector(step))
         l.add(to: .main, forMode: .common)
         link = l
     }
 
     func stop() {
+        let wasRunning = link != nil
         link?.invalidate()
         link = nil
-        motion.stopDeviceMotionUpdates()
+        if wasRunning { TRDeviceMotion.shared.stop() }
     }
 
     @objc private func step() {
-        guard let g = motion.deviceMotion?.gravity else { return }
+        guard let g = TRDeviceMotion.shared.gravity else { return }
         let tilt = dynamics.ingest(gravity: SIMD3(g.x, g.y, g.z))
         let p = TRShineDynamics.position(tilt)
         position = p

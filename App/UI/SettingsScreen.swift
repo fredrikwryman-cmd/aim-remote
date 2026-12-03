@@ -141,19 +141,7 @@ struct SettingsScreen: View {
                 heroRabbit
                     .frame(width: TR.Size.heroIcon, height: TR.Size.heroIcon)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tech Rabbit Remote")
-                        .font(TR.Font.cardTitle)
-                        .trLabelScaling()
-                        .foregroundStyle(colors.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text("Din TV. Din kontroll.")
-                        .font(TR.Font.body)
-                        .trLabelScaling()
-                        .foregroundStyle(colors.textSecondary)
-                        .lineLimit(1)
-                }
+                wordmark(colors)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, TR.Size.heroPadding)
@@ -164,15 +152,70 @@ struct SettingsScreen: View {
             .contentShape(shape)
         }
         .buttonStyle(TRPressStyle())
-        .accessibilityLabel("Tech Rabbit Remote, Din TV. Din kontroll.")
+        .accessibilityLabel("TechRabbit Remote")
+    }
+
+    /// Ordmärket ur bild 4: "TechRabbit" i en rad och "REMOTE" centrerat
+    /// under, i versaler med stort teckenavstånd. Byggt som text, inte som
+    /// bild. Måtten är tagna ur bilden: versalhöjden i REMOTE är 0,40 av
+    /// höjden på TechRabbit, luckan mellan bokstäverna 1,8 versalhöjder och
+    /// avståndet mellan raderna 16 av 55 delar av den övre radens höjd.
+    private func wordmark(_ colors: TR.Colors) -> some View {
+        // Archivo Black, samma familj som appens övriga rubriker. Namnen är
+        // PostScript-namn ur typsnittsfilerna och är anmälda i UIAppFonts.
+        let under: CGFloat = 10
+        let spacing: CGFloat = 12
+        return VStack(alignment: .center, spacing: 5) {
+            Text("TechRabbit")
+                .font(.custom("Archivo-Black", size: 24))
+                .trLabelScaling()
+                .foregroundStyle(colors.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text("REMOTE")
+                .font(.custom("Archivo-Black", size: under))
+                .tracking(spacing)
+                // Teckenavståndet läggs även efter sista bokstaven, så
+                // raden ser ut att stå en halv lucka för långt åt vänster.
+                // Den flyttas tillbaka lika mycket.
+                .padding(.leading, spacing)
+                .trLabelScaling()
+                .foregroundStyle(colors.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
     }
 
     /// Kaninen i kortet. Webbytan är större än den ritade kaninen, så den
     /// skalas efter kaninens höjd och klipps mot rutans ram.
     private var heroRabbit: some View {
         let surface = TechRabbitTiltView.surface(forDrawnHeight: TR.Size.heroIcon)
-        return TechRabbitTiltView(isActive: true, light: scheme != .dark)
-            .frame(width: surface.width, height: surface.height)
+        return ZStack {
+            heroGlow
+            TechRabbitTiltView(isActive: true, light: scheme != .dark)
+                .frame(width: surface.width, height: surface.height)
+        }
+    }
+
+    /// Samma glöd som på låsskärmen, med samma färg och samma toning,
+    /// nedskalad till kortets kanin. Ingen puls: den hör till låsskärmen.
+    private var heroGlow: some View {
+        let accent = TR.Colors.of(scheme).accent
+        let box = TR.Size.heroIcon * 1.8
+        return RadialGradient(
+            gradient: Gradient(stops: [
+                .init(color: accent.opacity(0.170), location: 0),
+                .init(color: accent.opacity(0.125), location: 0.26),
+                .init(color: accent.opacity(0.060), location: 0.52),
+                .init(color: accent.opacity(0.018), location: 0.76),
+                .init(color: accent.opacity(0), location: 1)
+            ]),
+            center: .center,
+            startRadius: 0,
+            endRadius: box * 0.52
+        )
+        .frame(width: box, height: box)
+        .allowsHitTesting(false)
     }
 }
 

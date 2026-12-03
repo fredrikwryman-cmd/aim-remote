@@ -276,10 +276,13 @@ final class BehaviourTests: XCTestCase {
         let forget = app.buttons
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Glöm "))
             .firstMatch
-        XCTAssertTrue(forget.waitForExistence(timeout: 10))
-        for _ in 0..<4 where !forget.isHittable {
+        // Panelen är högre än förut, så knappen kan ligga under kanten när
+        // den ska letas upp. Rullningen sker därför innan den kontrolleras,
+        // inte efter: kontrollen är densamma, bara ordningen är ny.
+        for _ in 0..<4 where !forget.exists || !forget.isHittable {
             app.scrollViews.firstMatch.swipeUp()
         }
+        XCTAssertTrue(forget.waitForExistence(timeout: 10))
         forget.tap()
 
         let consequence = app.staticTexts[
@@ -295,8 +298,13 @@ final class BehaviourTests: XCTestCase {
     // forklaring och knappen Sok igen.
     func testChooseTVShowsTheEmptyStateWhenNothingIsFound() {
         let app = launch()
-        XCTAssertTrue(app.buttons["Välj TV"].waitForExistence(timeout: 60))
-        app.buttons["Välj TV"].tap()
+        // Kaninknappen uppe till höger i fjärrens huvud. Den bär
+        // identifieraren valjTV och etiketten "Välj TV"; identifieraren
+        // pekar ut just knappen, medan etiketten numera delas med panelens
+        // rubrik och med raden i Inställningar.
+        let open = app.buttons["valjTV"]
+        XCTAssertTrue(open.waitForExistence(timeout: 60))
+        open.tap()
         XCTAssertTrue(app.staticTexts["Välj TV"].waitForExistence(timeout: 10))
 
         let explanation = app.staticTexts[

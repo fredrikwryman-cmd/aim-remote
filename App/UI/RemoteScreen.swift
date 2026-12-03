@@ -227,8 +227,12 @@ struct RemoteScreen: View {
             }
             .buttonStyle(TRPressStyle())
             .accessibilityLabel("Välj TV")
+            .accessibilityIdentifier("valjTV")
             .panelSource(.chooseTV)
-            .padding(.top, 4)
+            // Tryckytan är oförändrad och står mitt för strömknappen:
+            // (52 - 44) / 2 = 4. Kaninen är större än ytan och hänger
+            // utanför den lika mycket åt alla håll, så båda har samma mitt.
+            .padding(.top, (m.headerHeight - m.tvHit.height) / 2)
         }
         .padding(.leading, TR.D.Space.headerLeading)
         .padding(.trailing, TR.D.Space.headerTrailing)
@@ -240,7 +244,10 @@ struct RemoteScreen: View {
     /// glöd och ingen puls här. Den ritas bara när fjärren är uppe — ligger
     /// Inställningar överst finns den här vyn inte alls.
     private func headRabbit(_ m: Metrics) -> some View {
-        let surface = TechRabbitTiltView.surface(forDrawnHeight: m.tvIcon)
+        // Lika hög som strömknappen till vänster, mätt på den ritade
+        // kaninen. Webbytan runt den är större och hänger utanför
+        // tryckytan, som är kvar på sina 48 × 44.
+        let surface = TechRabbitTiltView.surface(forDrawnHeight: m.power)
         return TechRabbitTiltView(isActive: true, light: scheme != .dark)
             .frame(width: surface.width, height: surface.height)
     }
@@ -255,28 +262,43 @@ struct RemoteScreen: View {
         let connected = state == .connected
         let pulsing = connected && !reduceMotion
         return HStack(spacing: TR.D.Space.statusDotGap) {
-            Circle()
-                .fill(dotColor(p))
-                .frame(width: TR.D.Size.statusDot, height: TR.D.Size.statusDot)
-            Text(state.text)
-                .font(connected ? m.statusFont : TR.D.Font.statusOff)
-                .tracking(connected ? TR.D.Font.statusTracking : 0)
-                .trLabelScaling()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(textColor(p))
+            HStack(spacing: TR.D.Space.statusDotGap) {
+                Circle()
+                    .fill(dotColor(p))
+                    .frame(width: TR.D.Size.statusDot, height: TR.D.Size.statusDot)
+                Text(state.text)
+                    .font(connected ? m.statusFont : TR.D.Font.statusOff)
+                    .tracking(connected ? TR.D.Font.statusTracking : 0)
+                    .trLabelScaling()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(textColor(p))
+            }
+            .opacity(pulsing && breathing ? 0.45 : 1)
+            .animation(pulsing
+                       ? .easeInOut(duration: 1).repeatForever(autoreverses: true)
+                       : .easeInOut(duration: TRMotion.swap),
+                       value: breathing)
+            .onAppear { breathing = true }
+            // VoiceOver läser hela statusen, inte bara ordet. Pulsen och
+            // etiketten ligger på punkten och texten, inte på knappen
+            // bredvid: den ska varken andas eller läsas som en del av
+            // statusen.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenStatus)
+
+            // Anslut-knappen, oförändrad sedan före direktiv 39, nu till
+            // höger om statustexten. Ansluten: ingen knapp.
+            if !connected {
+                TouchConnectPill(title: state.pill) { openPanel(.chooseTV) }
+                    .disabled(state == .connecting)
+                    .accessibilityLabel(state == .disconnected ? "Anslut till TV" : state.pill)
+                    .transition(.opacity)
+            }
+
             Spacer(minLength: 0)
         }
-        .opacity(pulsing && breathing ? 0.45 : 1)
-        .animation(pulsing
-                   ? .easeInOut(duration: 1).repeatForever(autoreverses: true)
-                   : .easeInOut(duration: TRMotion.swap),
-                   value: breathing)
         .animation(.easeInOut(duration: TRMotion.swap), value: state)
-        .onAppear { breathing = true }
-        // VoiceOver läser hela statusen, inte bara ordet.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenStatus)
     }
 
     private func dotColor(_ p: TR.D.Palette) -> Color {

@@ -88,7 +88,6 @@ private struct RabbitWebSurface: UIViewRepresentable {
 private final class RabbitDriver: NSObject, WKNavigationDelegate {
     private weak var view: WKWebView?
     private var allowedURL: URL?
-    private let motion = CMMotionManager()
     private var dynamics = RabbitTiltDynamics()
     private var display: CADisplayLink?
     private var loaded = false
@@ -150,14 +149,19 @@ private final class RabbitDriver: NSObject, WKNavigationDelegate {
     }
 
     private func reconcile() {
-        guard loaded, running, motion.isDeviceMotionAvailable else {
+        guard loaded, running, TRDeviceMotion.shared.isAvailable else {
             if display != nil { stop() }
             return
         }
         guard display == nil else { return }
-        dynamics = RabbitTiltDynamics()
-        motion.deviceMotionUpdateInterval = 1.0 / 60
-        motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
+        // Nollpunkten behålls mellan starterna. Förut kastades hela
+        // lutningstillståndet varje gång sensorn startade om, och sedan
+        // direktiv 39 startar den om betydligt oftare: tre kaniner som
+        // kommer och går, och en sida som laddas om vid temabyte.
+        // Varje omstart tog då en ny nollpunkt ur den vinkel telefonen
+        // råkade ha, vilket äter upp sidledsutslaget — det ligger inom
+        // 20 grader, medan upp och ned har hela 32 att röra sig i.
+        TRDeviceMotion.shared.start()
         let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
@@ -165,7 +169,7 @@ private final class RabbitDriver: NSObject, WKNavigationDelegate {
     }
 
     @objc private func frame(_ clock: CADisplayLink) {
-        guard let g = motion.deviceMotion?.gravity, let view else { return }
+        guard let g = TRDeviceMotion.shared.gravity, let view else { return }
         let orientation = view.window?.windowScene?.interfaceOrientation ?? .portrait
         let sample: SIMD3<Double>
         switch orientation {
@@ -192,9 +196,11 @@ private final class RabbitDriver: NSObject, WKNavigationDelegate {
     }
 
     private func stop() {
+        let wasRunning = display != nil
         display?.invalidate()
         display = nil
-        motion.stopDeviceMotionUpdates()
+        // Bara den som startat sensorn lämnar tillbaka den.
+        if wasRunning { TRDeviceMotion.shared.stop() }
         lastPose = .zero
         view?.evaluateJavaScript("window.techRabbitPose?.(0,0,0,0);", completionHandler: nil)
     }

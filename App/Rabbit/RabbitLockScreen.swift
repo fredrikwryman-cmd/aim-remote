@@ -76,7 +76,7 @@ struct RabbitLockScreen: View {
             let rabbitWidth = size.width * Self.widthShare
             let rabbitHeight = surfaceHeight * Self.drawnHeightShare
             ZStack {
-                RemoteBackground()
+                backdrop
                 glow(in: size)
                 TechRabbitTiltView(isActive: isLocked, light: scheme != .dark)
                     .frame(width: surfaceWidth, height: surfaceHeight)
@@ -94,20 +94,13 @@ struct RabbitLockScreen: View {
         .clipped()
         .ignoresSafeArea()
         .accessibilityHidden(!isLocked)
-        // Statusraden ska vara ljus medan kaninen ligger uppe. Önskemålet
-        // skickas från en egen liten vy som bara finns då, i stället för att
-        // skicka nil härifrån när skärmen är dold: nil är också ett värde och
-        // skulle slå ut det RemoteRoot önskar, alltså appens ljusa läge.
-        // Vyn bär ingenting annat, så att den får skapas om fritt.
-        .overlay(alignment: .center) {
-            if isLocked {
-                Color.clear
-                    .frame(width: 0, height: 0)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .preferredColorScheme(scheme == .dark ? .dark : .light)
-            }
-        }
+        // Här satt tidigare en liten vy som bad om mörk statusrad medan
+        // kaninen låg uppe. I direktiv 39 blev önskemålet beroende av
+        // `scheme`, som den här vyn själv läser — en vy som både läser
+        // colorScheme och skriver preferredColorScheme får SwiftUI att
+        // växla fram och tillbaka och bygga om innehållet om och om igen.
+        // Vyn är borta: statusraden följer appens eget utseendeval, som
+        // RemoteRoot redan ber om, och kaninskärmen slutar bygga om sig.
         .onChange(of: isLocked) { locked in
             if locked {
                 counter.reset()
@@ -115,6 +108,30 @@ struct RabbitLockScreen: View {
                 beat = 1
             }
         }
+    }
+
+    /// Låsskärmens egen bakgrund. Mörkt läge är oförändrat: samma lodräta
+    /// toning som förut, hämtad ur RemoteBackground. Ljust läge är samma
+    /// uppbyggnad speglad i ljusa toner — en jämn yta som mörknar nedåt.
+    /// Fjärrens bakgrund med glöd och glansband hör inte hemma här.
+    private var backdrop: some View {
+        Group {
+            if scheme == .dark {
+                LinearGradient(
+                    colors: [Color(hex: 0x0C171D), Color(hex: 0x050A0E)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            } else {
+                ZStack {
+                    TR.Colors.light.background
+                    LinearGradient(
+                        colors: [Color.black.opacity(0), Color.black.opacity(0.06)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     /// Stor, mjuk grön dimma bakom kaninen i appens accentfärg, som tonar ut
