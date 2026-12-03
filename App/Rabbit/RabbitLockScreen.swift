@@ -42,9 +42,20 @@ struct RabbitLockScreen: View {
         .background(TR.Colors.dark.background)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
-        // Bara medan skärmen ligger över fjärren. Dold lämnar den utseendet
-        // till RemoteRoot, som äger ljust och mörkt läge.
-        .preferredColorScheme(isLocked ? ColorScheme.dark : nil)
+        // Statusraden ska vara ljus medan kaninen ligger uppe. Önskemålet
+        // skickas från en egen liten vy som bara finns då, i stället för att
+        // skicka nil härifrån när skärmen är dold: nil är också ett värde och
+        // skulle slå ut det RemoteRoot önskar, alltså appens ljusa läge.
+        // Vyn bär ingenting annat, så att den får skapas om fritt.
+        .overlay(alignment: .center) {
+            if isLocked {
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .preferredColorScheme(.dark)
+            }
+        }
         .onChange(of: isLocked) { locked in
             if locked {
                 counter.reset()
