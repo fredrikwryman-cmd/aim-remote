@@ -127,17 +127,23 @@ struct RemoteScreen: View {
         let p = TR.D.Palette.of(scheme)
         let connected = state == .connected
         return HStack(spacing: TR.D.Space.statusDotGap) {
-            Circle()
-                .fill(dotColor(p))
-                .frame(width: TR.D.Size.statusDot, height: TR.D.Size.statusDot)
-                .accessibilityHidden(true)
-            Text(state.text)
-                .font(connected ? TR.D.Font.status : TR.D.Font.statusOff)
-                .tracking(connected ? TR.D.Font.statusTracking : 0)
-                .trLabelScaling()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(textColor(p))
+            HStack(spacing: TR.D.Space.statusDotGap) {
+                Circle()
+                    .fill(dotColor(p))
+                    .frame(width: TR.D.Size.statusDot, height: TR.D.Size.statusDot)
+                Text(state.text)
+                    .font(connected ? TR.D.Font.status : TR.D.Font.statusOff)
+                    .tracking(connected ? TR.D.Font.statusTracking : 0)
+                    .trLabelScaling()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(textColor(p))
+            }
+            // VoiceOver läser hela statusen, inte bara ordet. Beteendet är
+            // oförändrat sedan före ombyggnaden; byggdirektivet säger
+            // ingenting om statusraden i sitt VoiceOver-avsnitt.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenStatus)
 
             Spacer(minLength: 8)
 
@@ -149,7 +155,6 @@ struct RemoteScreen: View {
                     .transition(.opacity)
             }
         }
-        .accessibilityElement(children: .contain)
         .padding(.leading, TR.D.Space.statusLeading)
         .padding(.trailing, TR.D.Space.statusTrailing)
         .frame(height: TR.D.Space.statusHeight)
@@ -170,6 +175,15 @@ struct RemoteScreen: View {
         case .failed: return p.danger
         case .connecting: return p.statusOffText
         case .disconnected: return p.statusOffText
+        }
+    }
+
+    private var spokenStatus: String {
+        switch state {
+        case .connected: return "Ansluten till \(connection.tvName)"
+        case .connecting: return "Ansluter till \(connection.tvName)"
+        case .disconnected: return "Inte ansluten till \(connection.tvName)"
+        case .failed: return "Kunde inte ansluta till \(connection.tvName)"
         }
     }
 
