@@ -1,0 +1,253 @@
+{
+  "mork": {
+    "base": {
+      "typ": "linjär",
+      "vinkel_grader": 180,
+      "stopp": [
+        [
+          "#0E161AFF",
+          0.0
+        ],
+        [
+          "#0B1319FF",
+          0.5
+        ],
+        [
+          "#090F14FF",
+          1.0
+        ]
+      ]
+    },
+    "panel": {
+      "form": "triangel",
+      "punkter_pt": [
+        [
+          0,
+          0
+        ],
+        [
+          263,
+          0
+        ],
+        [
+          0,
+          411
+        ]
+      ],
+      "fyllning": {
+        "typ": "linjär",
+        "fran_pt": [
+          0,
+          300
+        ],
+        "till_pt": [
+          230,
+          40
+        ],
+        "stopp": [
+          [
+            "#181D21FF",
+            0.0
+          ],
+          [
+            "#2E3337FF",
+            0.55
+          ],
+          [
+            "#404446FF",
+            1.0
+          ]
+        ]
+      }
+    },
+    "glod": {
+      "typ": "radiell",
+      "centrum_pt": [
+        410,
+        770
+      ],
+      "radie_pt": [
+        380,
+        430
+      ],
+      "stopp": [
+        [
+          "#06A63AFF",
+          0.0
+        ],
+        [
+          "#047A2DD9",
+          0.3
+        ],
+        [
+          "#04401F80",
+          0.65
+        ],
+        [
+          "#04401F00",
+          1.0
+        ]
+      ]
+    },
+    "bage": {
+      "bana_pt": "M0 529 C 130 540, 300 612, 390 770",
+      "linjebredd_pt": 1.0,
+      "toning": {
+        "fran_pt": [
+          0,
+          529
+        ],
+        "till_pt": [
+          390,
+          770
+        ],
+        "stopp": [
+          [
+            "#FFFFFF59",
+            0.0
+          ],
+          [
+            "#E6F2EEB3",
+            0.5
+          ],
+          [
+            "#46FF7AE6",
+            1.0
+          ]
+        ]
+      },
+      "glod": {
+        "linjebredd_pt": 6,
+        "oskarpa_pt": 4,
+        "opacitet": 0.45
+      }
+    }
+  },
+  "ljus": {
+    "base": {
+      "typ": "linjär",
+      "fran_pt": [
+        390,
+        0
+      ],
+      "till_pt": [
+        0,
+        844
+      ],
+      "stopp": [
+        [
+          "#E0E5EEFF",
+          0.0
+        ],
+        [
+          "#EBEEF5FF",
+          0.45
+        ],
+        [
+          "#EEF1F6FF",
+          1.0
+        ]
+      ]
+    },
+    "panel": {
+      "form": "triangel",
+      "punkter_pt": [
+        [
+          0,
+          0
+        ],
+        [
+          291,
+          0
+        ],
+        [
+          0,
+          430
+        ]
+      ],
+      "fyllning": {
+        "typ": "linjär",
+        "fran_pt": [
+          0,
+          0
+        ],
+        "till_pt": [
+          200,
+          200
+        ],
+        "stopp": [
+          [
+            "#EFF1F6FF",
+            0.0
+          ],
+          [
+            "#F2F3F8FF",
+            1.0
+          ]
+        ]
+      }
+    },
+    "glod": {
+      "typ": "radiell",
+      "centrum_pt": [
+        405,
+        805
+      ],
+      "radie_pt": [
+        330,
+        470
+      ],
+      "stopp": [
+        [
+          "#7EFCB2FF",
+          0.0
+        ],
+        [
+          "#A2FAC6F2",
+          0.3
+        ],
+        [
+          "#D2F8E0B3",
+          0.6
+        ],
+        [
+          "#E6F6EF00",
+          1.0
+        ]
+      ]
+    },
+    "bage": {
+      "bana_pt": "M0 537 C 130 548, 300 622, 390 795",
+      "linjebredd_pt": 1.2,
+      "toning": {
+        "fran_pt": [
+          0,
+          537
+        ],
+        "till_pt": [
+          390,
+          795
+        ],
+        "stopp": [
+          [
+            "#FFFFFFCC",
+            0.0
+          ],
+          [
+            "#FFFFFFF2",
+            0.6
+          ],
+          [
+            "#FFFFFFB3",
+            1.0
+          ]
+        ]
+      },
+      "glod": {
+        "linjebredd_pt": 5,
+        "oskarpa_pt": 3,
+        "opacitet": 0.6
+      }
+    }
+  }
+}

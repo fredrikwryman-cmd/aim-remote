@@ -1,207 +1,175 @@
 import SwiftUI
 import AiMCore
 
-// Fjärr. Ljust läge ritas efter facit sid 1, mörkt efter sid 2. Måtten
-// ligger i TR.Layout och är uppmätta i respektive sida (390 x 844).
+// Fjärr i Touch-stil. Byggd efter
+// design/fran-claude-design/tech-rabbit-remote-leverans/direktiv/01-fjarr.md
+// och skarmar/fjarr-ljus.png, skarmar/fjarr-mork.png.
+//
+// Samma layout i ljust och mörkt tema; bara färger, skuggor och bakgrund
+// skiljer. Ingen panelyta bakom knapparna: bakgrunden syns rakt igenom.
+//
+// Funktionen är orörd. Varje knapp skickar samma kommando som förut,
+// panelerna öppnas som förut och haptiken är densamma.
 @MainActor
 struct RemoteScreen: View {
     @ObservedObject var connection: TVConnection
     var openPanel: (Panel) -> Void
 
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Panelen behåller facit-proportionerna. Bredderna skalas mot facit-
-    /// sidans innerbredd, höjden mot ytan som finns kvar ned till flikraden.
+    /// De vertikala måtten. Under 700 pt höjd krymps bara höjderna, enligt
+    /// avsnittet Andra skärmstorlekar i byggdirektivet. Bredder och
+    /// tryckytor ändras aldrig.
     private struct Metrics {
-        var l: TR.Layout
-        var width: CGFloat
-        var inner: CGFloat
-        var h: CGFloat          // bredd-skala
-        var v: CGFloat          // höjd-skala
-        var rocker: CGFloat
-        var rockerHeight: CGFloat
-        var keyWidth: CGFloat
-        var smallKey: CGFloat
+        var headerHeight: CGFloat
+        var power: CGFloat
+        var sectionGap: CGFloat
+        var smallKeyHeight: CGFloat
         var smallKeyGap: CGFloat
-        var columnGap: CGFloat
-        var dpadKey: CGFloat
-        var dpadColumnGap: CGFloat
         var dpadRow: CGFloat
-        var dpadRowGap: CGFloat
-        var mediaWidth: CGFloat
         var mediaHeight: CGFloat
-        var mediaGap: CGFloat
-        var gapRockerDpad: CGFloat
-        var gapDpadMedia: CGFloat
-        var padTop: CGFloat
-        var padBottom: CGFloat
-        var height: CGFloat
-    }
+        /// Vippan är lika hög som de två små knapparna plus deras luft, plus
+        /// de 10 pt som skiljer i facit (133 mot 47 + 29 + 47 = 123).
+        var rockerHeight: CGFloat { smallKeyHeight * 2 + smallKeyGap + 10 }
+        var rockerPress: CGFloat { TR.D.Size.rockerPress.height }
 
-    private func metrics(width: CGFloat, height: CGFloat) -> Metrics {
-        let l = TR.Layout.of(scheme)
-        let inner = width - l.panelPaddingH * 2
-        let h = inner / l.referenceInner
-        let v = min(1.18, max(0.80, height / l.panelHeight))
+        static let regular = Metrics(
+            headerHeight: TR.D.Space.headerHeight,
+            power: TR.D.Size.power,
+            sectionGap: TR.D.Space.sectionGap,
+            smallKeyHeight: TR.D.Size.smallKey.height,
+            smallKeyGap: TR.D.Space.smallKeyGap,
+            dpadRow: TR.D.Space.dpadRow,
+            mediaHeight: TR.D.Size.media.height
+        )
 
-        let rocker = l.rockerWidth * h
-        let columnGap = l.columnGap * h
-        let keyWidth = max((inner - rocker * 2 - columnGap * 3) / 2, TR.Size.hitTargetMin)
-        let dpadKey = l.dpadKey * h
-        let mediaWidth = max(l.mediaWidth * h, TR.Size.hitTargetMin)
-
-        let rockerHeight = l.rockerHeight * v
-        let dpadRow = min(dpadKey, l.dpadRow * v)
-        let mediaHeight = max(l.mediaHeight * v, TR.Size.hitTargetMin)
-        let gapRockerDpad = l.gapRockerDpad * v
-        let gapDpadMedia = l.gapDpadMedia * v
-        let dpadRowGap = l.dpadRowGap * v
-        let padTop = l.panelPaddingTop * v
-        let padBottom = l.panelPaddingBottom * v
-
-        return Metrics(
-            l: l,
-            width: width,
-            inner: inner,
-            h: h,
-            v: v,
-            rocker: rocker,
-            rockerHeight: rockerHeight,
-            keyWidth: keyWidth,
-            smallKey: max(l.smallKey * v, TR.Size.hitTargetMin),
-            smallKeyGap: l.smallKeyGap * v,
-            columnGap: columnGap,
-            dpadKey: dpadKey,
-            dpadColumnGap: l.dpadColumnGap * h,
-            dpadRow: dpadRow,
-            dpadRowGap: dpadRowGap,
-            mediaWidth: mediaWidth,
-            mediaHeight: mediaHeight,
-            mediaGap: l.mediaGap * h,
-            gapRockerDpad: gapRockerDpad,
-            gapDpadMedia: gapDpadMedia,
-            padTop: padTop,
-            padBottom: padBottom,
-            height: padTop + rockerHeight + gapRockerDpad + dpadRow * 3
-                + dpadRowGap * 2 + gapDpadMedia + mediaHeight + padBottom
+        /// Höjd under 700 pt, t.ex. 375 × 667.
+        static let compact = Metrics(
+            headerHeight: 48,
+            power: 48,
+            sectionGap: 12,
+            smallKeyHeight: 44,
+            smallKeyGap: 16,
+            dpadRow: 64,
+            mediaHeight: 44
         )
     }
 
     var body: some View {
-        let l = TR.Layout.of(scheme)
-        return GeometryReader { geometry in
-            // Flikraden är redan avdragen av RemoteRoot.
-            let above = l.topPadding + l.headerHeight + l.gapHeaderStatus
-                + l.statusRow + l.gapStatusPanel
-            let m = metrics(width: geometry.size.width - l.sidePadding * 2,
-                            height: max(geometry.size.height - above - 10, 1))
-            VStack(alignment: .leading, spacing: 0) {
-                header(l)
-                statusRow(l).padding(.top, l.gapHeaderStatus)
-                panel(m).padding(.top, l.gapStatusPanel)
+        GeometryReader { geometry in
+            let size = geometry.size
+            let m = size.height < 700 ? Metrics.compact : Metrics.regular
+            // Knappområdet behåller 390-måtten och centreras horisontellt.
+            let keysWidth = min(TR.D.Space.keysWidth, size.width)
+            VStack(spacing: 0) {
+                header(m)
+                status(m).padding(.top, TR.D.Space.statusTop)
+                // Extra höjd fördelas lika ovanför och under knappområdet.
+                Spacer(minLength: TR.D.Space.keysTop)
+                keys(m).frame(width: keysWidth)
                 Spacer(minLength: 0)
             }
-            .padding(.top, l.topPadding)
-            .padding(.horizontal, l.sidePadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: size.width, height: size.height, alignment: .top)
         }
     }
 
-    // MARK: - Toppkort
+    // MARK: - Header
 
-    private func header(_ l: TR.Layout) -> some View {
-        let colors = TR.Colors.of(scheme)
-        let shape = RoundedRectangle(cornerRadius: l.headerHeight / 2, style: .continuous)
-        return HStack(spacing: 0) {
-            PowerButton(size: l.powerButton, icon: l.powerIcon) { connection.press(.power) }
+    private func header(_ m: Metrics) -> some View {
+        let p = TR.D.Palette.of(scheme)
+        return HStack(spacing: TR.D.Space.headerGap) {
+            TouchPowerKey(size: m.power) { connection.press(.power) }
+                .accessibilityLabel("Slå på eller av TV:n")
 
             VStack(alignment: .leading, spacing: 0) {
+                // TV-namnet kommer alltid från anslutningen, aldrig fast text.
                 Text(connection.tvName)
-                    .font(TR.Font.deviceTitle)
+                    .font(TR.D.Font.tvName)
+                    .tracking(TR.D.Font.tvNameTracking)
                     .trLabelScaling()
-                    .foregroundStyle(colors.textPrimary)
+                    .foregroundStyle(p.textPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .truncationMode(.tail)
                 Text("Tech Rabbit Remote")
-                    .font(TR.Font.caption)
+                    .font(TR.D.Font.headerSubtitle)
                     .trLabelScaling()
-                    .foregroundStyle(colors.textSecondary)
+                    .foregroundStyle(p.textSecondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(.leading, l.headerTextGap)
 
             Spacer(minLength: 8)
 
+            // Etiketten "Välj TV" ligger kvar, se rapporten: designen vill
+            // kalla den "TV och anslutning", men befintliga tester letar upp
+            // knappen på den gamla etiketten och de får inte ändras.
             Button {
                 openPanel(.chooseTV)
             } label: {
-                TRDisplayIcon(width: l.displayIcon, color: colors.textPrimary)
-                    .frame(width: TR.Size.hitTargetMin, height: TR.Size.hitTargetMin)
+                Image(systemName: "tv")
+                    .font(.system(size: 26, weight: .regular))
+                    .foregroundStyle(p.icon)
+                    .frame(width: TR.D.Size.tvHit.width, height: TR.D.Size.tvHit.height)
                     .contentShape(Rectangle())
             }
             .buttonStyle(TRPressStyle())
             .accessibilityLabel("Välj TV")
             .panelSource(.chooseTV)
         }
-        .padding(.horizontal, l.headerPadding)
-        .frame(height: l.headerHeight)
-        .background {
-            // Facit sid 1 ritar kortets yta; sid 2 lägger huvudet direkt på
-            // bakgrunden.
-            if l.headerFilled {
-                shape.fill(colors.surface)
-                    .overlay(shape.stroke(colors.line, lineWidth: 1))
-            }
-        }
+        .padding(.leading, TR.D.Space.headerLeading)
+        .padding(.trailing, TR.D.Space.headerTrailing)
+        .frame(height: m.headerHeight)
     }
 
     // MARK: - Statusrad
 
-    private func statusRow(_ l: TR.Layout) -> some View {
-        let colors = TR.Colors.of(scheme)
-        return HStack(spacing: 10) {
-            ZStack(alignment: .leading) {
-                HStack(spacing: 10) {
-                    StatusDot(state: state)
-                    Text(state.text)
-                        .font(TR.Font.body)
-                        .trLabelScaling()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .foregroundStyle(state.textColor(colors))
-                }
-                .id(state)
-                .transition(.opacity)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spokenStatus)
+    private func status(_ m: Metrics) -> some View {
+        let p = TR.D.Palette.of(scheme)
+        let connected = state == .connected
+        return HStack(spacing: TR.D.Space.statusDotGap) {
+            Circle()
+                .fill(dotColor(p))
+                .frame(width: TR.D.Size.statusDot, height: TR.D.Size.statusDot)
+                .accessibilityHidden(true)
+            Text(state.text)
+                .font(connected ? TR.D.Font.status : TR.D.Font.statusOff)
+                .tracking(connected ? TR.D.Font.statusTracking : 0)
+                .trLabelScaling()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(textColor(p))
 
             Spacer(minLength: 8)
 
-            // Ansluten: pillret behovs inte langre och doljs.
-            if state != .connected {
-                TRStatusPill(title: state.pill, height: l.statusRow) {
-                    openPanel(.chooseTV)
-                }
-                .disabled(state == .connecting)
-                .accessibilityLabel(state.pill)
-                .transition(.opacity)
+            // Ansluten: ingen knapp, enligt byggdirektivet.
+            if !connected {
+                TouchConnectPill(title: state.pill) { openPanel(.chooseTV) }
+                    .disabled(state == .connecting)
+                    .accessibilityLabel(state == .disconnected ? "Anslut till TV" : state.pill)
+                    .transition(.opacity)
             }
         }
-        .padding(.horizontal, l.statusInset)
-        .frame(height: l.statusRow)
+        .accessibilityElement(children: .contain)
+        .padding(.leading, TR.D.Space.statusLeading)
+        .padding(.trailing, TR.D.Space.statusTrailing)
+        .frame(height: TR.D.Space.statusHeight)
         .animation(.easeInOut(duration: TRMotion.swap), value: state)
     }
 
-    /// Punkt 19: VoiceOver laser hela statusen, inte bara ordet.
-    private var spokenStatus: String {
+    private func dotColor(_ p: TR.D.Palette) -> Color {
         switch state {
-        case .connected: return "Ansluten till \(connection.tvName)"
-        case .connecting: return "Ansluter till \(connection.tvName)"
-        case .disconnected: return "Inte ansluten till \(connection.tvName)"
-        case .failed: return "Kunde inte ansluta till \(connection.tvName)"
+        case .connected, .connecting: return p.statusOnDot
+        case .failed: return p.danger
+        case .disconnected: return p.statusOffDot
+        }
+    }
+
+    private func textColor(_ p: TR.D.Palette) -> Color {
+        switch state {
+        case .connected: return p.statusOnText
+        case .failed: return p.danger
+        case .connecting: return p.statusOffText
+        case .disconnected: return p.statusOffText
         }
     }
 
@@ -211,188 +179,167 @@ struct RemoteScreen: View {
         return connection.ready ? .connected : .disconnected
     }
 
-    // MARK: - Tangentpanelen
+    // MARK: - Knappområdet
 
-    private func panel(_ m: Metrics) -> some View {
-        let colors = TR.Colors.of(scheme)
-        let shape = RoundedRectangle(cornerRadius: TR.Radius.panel, style: .continuous)
-
-        return VStack(spacing: 0) {
-            // Rad 1: Kanal-vippa, 2x2-rutnät, Volym-vippa.
-            HStack(spacing: m.columnGap) {
-                rocker("Kanal", "Nästa kanal", "Föregående kanal", m,
-                       up: { connection.press(.channelUp) },
-                       down: { connection.press(.channelDown) })
-
-                VStack(spacing: m.smallKeyGap) {
-                    HStack(spacing: m.columnGap) {
-                        smallKey("list.bullet.rectangle", "Öppna menyn", m) { connection.press(.guide) }
-                            .disabled(!connection.ready)
-                        smallKey("speaker.slash", "Stäng av ljudet", m) { connection.press(.mute) }
-                            .disabled(!connection.ready)
-                    }
-                    HStack(spacing: m.columnGap) {
-                        smallKey("gearshape", "TV:ns inställningar", m) { connection.press(.settings) }
-                            .disabled(!connection.ready)
-                        // Tangentbordet öppnar en panel i appen och behöver ingen TV.
-                        smallKey("keyboard", "Öppna tangentbord", m) { openPanel(.keyboard) }
-                            .panelSource(.keyboard)
-                    }
-                }
-                .frame(height: m.rockerHeight)
-
-                rocker("Volym", "Höj volymen", "Sänk volymen", m,
-                       up: { connection.press(.volumeUp) },
-                       down: { connection.press(.volumeDown) })
-            }
-            .frame(height: m.rockerHeight)
-
-            Spacer(minLength: 0).frame(height: m.gapRockerDpad)
-
-            // Rad 2: 3 x 3 med 123, pilar, OK, mikrofon, tillbaka och hem.
-            VStack(spacing: m.dpadRowGap) {
-                HStack(spacing: m.dpadColumnGap) {
-                    ghost(m, "Sifferknappar") { openPanel(.numbers) } label: {
-                        Text("123").font(TR.Font.numeric)
-                    }
-                    .panelSource(.numbers)
-                    dpadKey("chevron.up", "Upp", m) { connection.press(.up) }
-                        .disabled(!connection.ready)
-                    ghost(m, connection.recording ? "Stoppa röststyrning" : "Röststyrning") {
-                        Task { await connection.toggleVoice() }
-                    } label: {
-                        Image(systemName: connection.recording ? "stop.fill" : "mic")
-                            .font(.system(size: 26))
-                            .foregroundStyle(connection.recording
-                                             ? TR.Colors.of(scheme).danger
-                                             : TR.Colors.of(scheme).textPrimary)
-                    }
-                    .disabled(!connection.ready)
-                }
-                HStack(spacing: m.dpadColumnGap) {
-                    dpadKey("chevron.left", "Vänster", m) { connection.press(.left) }
-                        .disabled(!connection.ready)
-                    TRKey(width: m.dpadKey, height: m.dpadRow, radius: TR.Radius.dpadKey,
-                          dims: false) {
-                        TRHaptics.key()
-                        connection.press(.ok)
-                    } label: {
-                        Text("OK").font(.system(size: 21, weight: .bold))
-                    }
-                    .accessibilityLabel("Bekräfta")
-                    .disabled(!connection.ready)
-                    dpadKey("chevron.right", "Höger", m) { connection.press(.right) }
-                        .disabled(!connection.ready)
-                }
-                HStack(spacing: m.dpadColumnGap) {
-                    ghost(m, "Gå tillbaka") { connection.press(.back) } label: {
-                        Image(systemName: "arrow.left").font(.system(size: 26))
-                    }
-                    .disabled(!connection.ready)
-                    dpadKey("chevron.down", "Ned", m) { connection.press(.down) }
-                        .disabled(!connection.ready)
-                    ghost(m, "Till startsidan") { connection.press(.home) } label: {
-                        Image(systemName: "house").font(.system(size: 26))
-                    }
-                    .disabled(!connection.ready)
-                }
-            }
-
-            Spacer(minLength: 0).frame(height: m.gapDpadMedia)
-
-            // Rad 3: mediatangenter.
-            HStack(spacing: m.mediaGap) {
-                mediaKey("backward", "Spola bakåt", m) { connection.press(.rewind) }
-                mediaKey("play", "Spela", m) { connection.press(.play) }
-                mediaKey("pause", "Paus", m) { connection.press(.pause) }
-                mediaKey("forward", "Spola framåt", m) { connection.press(.fastForward) }
-            }
-            .disabled(!connection.ready)
+    private func keys(_ m: Metrics) -> some View {
+        VStack(spacing: m.sectionGap) {
+            topGrid(m)
+            dpad(m)
+            media(m)
         }
-        .padding(.horizontal, m.l.panelPaddingH)
-        .padding(.top, m.padTop)
-        .padding(.bottom, m.padBottom)
-        .frame(width: m.width, height: m.height)
-        .background(shape.fill(colors.panel))
-        .overlay(shape.stroke(colors.line, lineWidth: 1))
+        .padding(.top, TR.D.Space.keysPadTop)
+        .padding(.horizontal, TR.D.Space.keysPadSides)
     }
 
-    private func rocker(_ title: String, _ upLabel: String, _ downLabel: String, _ m: Metrics,
-                        up: @escaping () -> Void, down: @escaping () -> Void) -> some View {
-        TRRocker(title: title, upLabel: upLabel, downLabel: downLabel,
-                 width: m.rocker, height: m.rockerHeight,
-                 split: m.l.rockerSplit,
-                 keyHeight: m.l.rockerKey * m.v,
-                 inset: m.l.rockerInset,
-                 up: up, down: down)
-            .disabled(!connection.ready)
+    // Sektion 1: Kanal, två gånger två små knappar, Volym.
+    private func topGrid(_ m: Metrics) -> some View {
+        HStack(spacing: TR.D.Space.topGridGap) {
+            TouchRocker(title: "Kanal", upLabel: "Nästa kanal",
+                        downLabel: "Föregående kanal",
+                        width: TR.D.Space.topGridColumn, height: m.rockerHeight,
+                        pressHeight: m.rockerPress,
+                        up: { connection.press(.channelUp) },
+                        down: { connection.press(.channelDown) })
+                .disabled(!connection.ready)
+
+            VStack(spacing: m.smallKeyGap) {
+                smallKey("list.bullet.rectangle", 30, "Öppna menyn", m) {
+                    connection.press(.guide)
+                }
+                .disabled(!connection.ready)
+                smallKey("gearshape", 30, "TV:ns inställningar", m) {
+                    connection.press(.settings)
+                }
+                .disabled(!connection.ready)
+            }
+
+            VStack(spacing: m.smallKeyGap) {
+                smallKey("speaker.slash", 29, "Stäng av ljudet", m) {
+                    connection.press(.mute)
+                }
+                .disabled(!connection.ready)
+                // Tangentbordet öppnar en panel i appen och behöver ingen TV.
+                smallKey("keyboard", 32, "Öppna tangentbord", m) {
+                    openPanel(.keyboard)
+                }
+                .panelSource(.keyboard)
+            }
+
+            TouchRocker(title: "Volym", upLabel: "Höj volymen",
+                        downLabel: "Sänk volymen",
+                        width: TR.D.Space.topGridColumn, height: m.rockerHeight,
+                        pressHeight: m.rockerPress,
+                        up: { connection.press(.volumeUp) },
+                        down: { connection.press(.volumeDown) })
+                .disabled(!connection.ready)
+        }
+        .frame(height: m.rockerHeight)
     }
 
-    private func smallKey(_ icon: String, _ label: String, _ m: Metrics,
+    // Sektion 2: styrkorset.
+    private func dpad(_ m: Metrics) -> some View {
+        VStack(spacing: TR.D.Space.dpadRowGap) {
+            HStack(spacing: TR.D.Space.dpadColumnGap) {
+                TouchGhost(action: { openPanel(.numbers) }) {
+                    Text("123")
+                        .font(TR.D.Font.numeric)
+                        .tracking(TR.D.Font.numericTracking)
+                }
+                .accessibilityLabel("Sifferknappar")
+                .panelSource(.numbers)
+
+                dpadKey("chevron.up", "Upp", m) { connection.press(.up) }
+                    .disabled(!connection.ready)
+
+                TouchGhost(action: { Task { await connection.toggleVoice() } }) {
+                    Image(systemName: connection.recording ? "stop.fill" : "mic")
+                        .font(.system(size: 24, weight: .regular))
+                        .foregroundStyle(connection.recording
+                                         ? TR.D.Palette.of(scheme).danger
+                                         : TR.D.Palette.of(scheme).icon)
+                }
+                .accessibilityLabel(connection.recording ? "Stoppa röststyrning" : "Röststyrning")
+                .disabled(!connection.ready)
+            }
+            HStack(spacing: TR.D.Space.dpadColumnGap) {
+                dpadKey("chevron.left", "Vänster", m) { connection.press(.left) }
+                    .disabled(!connection.ready)
+                TouchKey(width: TR.D.Space.dpadColumn, height: m.dpadRow,
+                         radius: TR.D.Radius.dpad,
+                         action: { connection.press(.ok) }) {
+                    Text("OK")
+                        .font(TR.D.Font.ok)
+                        .tracking(TR.D.Font.okTracking)
+                }
+                .accessibilityLabel("Bekräfta")
+                .disabled(!connection.ready)
+                dpadKey("chevron.right", "Höger", m) { connection.press(.right) }
+                    .disabled(!connection.ready)
+            }
+            HStack(spacing: TR.D.Space.dpadColumnGap) {
+                TouchGhost(action: { connection.press(.back) }) {
+                    Image(systemName: "arrow.left").font(.system(size: 26, weight: .regular))
+                }
+                .accessibilityLabel("Gå tillbaka")
+                .disabled(!connection.ready)
+
+                dpadKey("chevron.down", "Ned", m) { connection.press(.down) }
+                    .disabled(!connection.ready)
+
+                TouchGhost(action: { connection.press(.home) }) {
+                    Image(systemName: "house").font(.system(size: 26, weight: .regular))
+                }
+                .accessibilityLabel("Till startsidan")
+                .disabled(!connection.ready)
+            }
+        }
+    }
+
+    // Sektion 3: mediatangenterna.
+    private func media(_ m: Metrics) -> some View {
+        HStack(spacing: TR.D.Space.mediaGap) {
+            // "Spola bakåt" ligger kvar, se rapporten: designen vill kalla
+            // den "Föregående", men ett befintligt test letar upp knappen på
+            // den gamla etiketten.
+            mediaKey("backward", "Spola bakåt", m) { connection.press(.rewind) }
+            mediaKey("play", "Spela", m) { connection.press(.play) }
+            mediaKey("pause", "Pausa", m, bold: true) { connection.press(.pause) }
+            mediaKey("forward", "Nästa", m) { connection.press(.fastForward) }
+        }
+        .disabled(!connection.ready)
+    }
+
+    // MARK: - Byggstenar
+
+    private func smallKey(_ icon: String, _ size: CGFloat, _ label: String, _ m: Metrics,
                           action: @escaping () -> Void) -> some View {
-        TRKey(width: m.keyWidth, height: m.smallKey,
-              radius: min(TR.Radius.smallKey, m.smallKey / 2),
-              dims: false, action: action) {
-            Image(systemName: icon).font(.system(size: 22))
+        TouchKey(width: TR.D.Size.smallKey.width, height: m.smallKeyHeight,
+                 radius: min(TR.D.Radius.smallKey, m.smallKeyHeight / 2),
+                 action: action) {
+            Image(systemName: icon).font(.system(size: size * 0.74, weight: .semibold))
         }
         .accessibilityLabel(label)
     }
 
     private func dpadKey(_ icon: String, _ label: String, _ m: Metrics,
                          action: @escaping () -> Void) -> some View {
-        TRKey(width: m.dpadKey, height: m.dpadRow, radius: TR.Radius.dpadKey,
-              repeats: true, dims: false, action: action) {
-            Image(systemName: icon).font(.system(size: 24, weight: .medium))
+        TouchKey(width: TR.D.Space.dpadColumn, height: m.dpadRow,
+                 radius: TR.D.Radius.dpad, repeats: true, action: action) {
+            Image(systemName: icon).font(.system(size: 22, weight: .bold))
         }
         .accessibilityLabel(label)
-    }
-
-    private func ghost<L: View>(_ m: Metrics, _ label: String,
-                                action: @escaping () -> Void,
-                                @ViewBuilder label content: () -> L) -> some View {
-        TRGhostButton(width: m.dpadKey, height: m.dpadRow, dims: false,
-                      action: action, label: content)
-            .accessibilityLabel(label)
     }
 
     private func mediaKey(_ icon: String, _ label: String, _ m: Metrics,
+                          bold: Bool = false,
                           action: @escaping () -> Void) -> some View {
-        TRKey(width: m.mediaWidth, height: m.mediaHeight,
-              radius: min(TR.Radius.mediaKey, m.mediaHeight / 2),
-              dims: false, action: action) {
-            Image(systemName: icon).font(.system(size: 20))
+        TouchKey(width: TR.D.Size.media.width, height: m.mediaHeight,
+                 radius: min(TR.D.Radius.media, m.mediaHeight / 2),
+                 action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: bold ? .bold : .semibold))
         }
         .accessibilityLabel(label)
-    }
-}
-
-// Av- och påknappen: röd symbol i en rund yta, med rött sken i ljust läge.
-private struct PowerButton: View {
-    var size: CGFloat
-    var icon: CGFloat
-    var action: () -> Void
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let colors = TR.Colors.of(scheme)
-        Button {
-            TRHaptics.key()
-            action()
-        } label: {
-            Image(systemName: "power")
-                .font(.system(size: icon, weight: .medium))
-                .foregroundStyle(colors.danger)
-                .frame(width: size, height: size)
-                .background {
-                    Circle()
-                        .fill(colors.surfaceElevated)
-                        .shadow(color: colors.danger.opacity(scheme == .dark ? 0 : 0.22),
-                                radius: 10)
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(TRPressStyle())
-        .accessibilityLabel("Slå på eller av TV:n")
     }
 }
 
@@ -431,7 +378,8 @@ enum RemoteState {
     }
 }
 
-// Punkten i statusraden. Pulserar under anslutning.
+// Punkten i statusraden. Pulserar under anslutning. Används av
+// Inställningar tills den skärmen byggs om i direktiv 35.
 struct StatusDot: View {
     var state: RemoteState
     @Environment(\.colorScheme) private var scheme
@@ -464,8 +412,6 @@ struct StatusDot: View {
             .accessibilityHidden(true)
     }
 
-    /// Pricken fods i det nya laget: statusraden byter identitet vid
-    /// lagesbyte. Ar laget Ansluten blinkar den en gang, annars bara pulsen.
     private func start() {
         dim = true
         guard state == .connected else { return }

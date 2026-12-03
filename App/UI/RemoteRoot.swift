@@ -42,10 +42,11 @@ struct RemoteRoot: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, TR.Size.tabBar + 10)
+            .padding(.bottom, TR.D.Space.tabBarHeight)
 
-            FloatingTabBar(selection: $tab)
-                .padding(.bottom, 4)
+            // Flikfältet ligger direkt ovanför nedre safe area, utan
+            // container, enligt byggdirektiv 01.
+            TouchTabBar(selection: $tab)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Fjärren bakom en öppen panel sjunker (punkt 7), och entrén börjar
@@ -57,7 +58,10 @@ struct RemoteRoot: View {
         // Bakgrunden ligger bakom innehållet i stället för bredvid det i
         // stacken. En syskonvy med ignoresSafeArea drar ut hela stacken, och
         // då hamnade rubriken under statusfältet.
-        .background(RemoteBackground())
+        //
+        // Den nya bakgrunden ligger under både Fjärr och Inställningar, och
+        // därmed bakom panelerna. Kaninskärmen använder den inte.
+        .background(TRCanvasBackground())
         .tint(TR.Colors.of(scheme).accentText)
         // Panelen växer ur den knapp som öppnade den. Knapparna märks med
         // panelSource(_:), och deras läge läses här.
