@@ -23,20 +23,35 @@ struct RemoteRoot: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// TILLFÄLLIGT (direktiv 41/44). Motorn bakom AI-knappen i fjärrens
+    /// huvud och bakom testraden i Inställningar. Den ligger här, och inte i
+    /// någon av skärmarna, eftersom båda ska använda samma motor.
+    /// Testskärmen ersätts av Fredriks resultatkort.
+    @StateObject private var music = MusicCenter()
+    @State private var musicOpen = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
             // Flikbyte: korsövergång 160 ms med 8 pt glidning uppåt (punkt 15).
             ZStack {
                 if tab == .remote {
-                    RemoteScreen(connection: connection) { open($0) }
-                        .transition(tabTransition)
+                    RemoteScreen(
+                        connection: connection,
+                        openPanel: { open($0) },
+                        aiButton: AnyView(
+                            AIHeaderButton(recognizer: music.recognizer,
+                                           onTap: { tapAI() },
+                                           onResult: { musicOpen = true })
+                        )
+                    )
+                    .transition(tabTransition)
                 } else {
                     SettingsScreen(
                         connection: connection,
                         haptics: $haptics,
                         appearanceRaw: $appearanceRaw,
-                        openPanel: { open($0) }
+                        openPanel: { open($0) },
+                        openMusic: { musicOpen = true }
                     )
                     .transition(tabTransition)
                 }
@@ -66,6 +81,15 @@ struct RemoteRoot: View {
         // ingen panel ligger över den; bakgrunden stoppar den själv när
         // appen inte är aktiv eller Minska rörelse är på.
         .background(TRCanvasBackground(motionActive: tab == .remote && panel == nil))
+        // TILLFÄLLIGT (direktiv 41/44). Testskärmen ligger som ett lager
+        // över allt utom kaninlåset, så att den nås både från AI-knappen i
+        // fjärren och från raden i Inställningar.
+        .overlay {
+            if musicOpen {
+                MusicTestScreen(center: music) { musicOpen = false }
+                    .transition(.opacity)
+            }
+        }
         .tint(TR.Colors.of(scheme).accentText)
         // Panelen växer ur den knapp som öppnade den. Knapparna märks med
         // panelSource(_:), och deras läge läses här.
@@ -93,6 +117,10 @@ struct RemoteRoot: View {
         .onAppear { playEntrance() }
         .onChange(of: scenePhase) { phase in
             if phase == .active { playEntrance() }
+            // Mikrofonen får inte ligga kvar på när appen går i bakgrunden.
+            // Förut stängde testskärmen den; nu kan AI-knappen starta
+            // igenkänningen utan att skärmen är öppen.
+            if phase != .active { music.leftForeground() }
         }
         // Widgetens yta oppnar techrabbit://remote. Da visas fjarrskarmen och
         // en oppen panel stangs.
@@ -120,6 +148,18 @@ struct RemoteRoot: View {
     }
 
     /// Knappens mitt, uttryckt som en punkt i skärmens ruta.
+    /// Ett tryck på AI-knappen startar låtigenkänningen, och ett tryck
+    /// medan den lyssnar avbryter. Haptiken är samma lätta tick som de
+    /// andra knapparna i fjärren ger.
+    private func tapAI() {
+        TRHaptics.play(.key)
+        if music.recognizer.isRunning {
+            music.recognizer.cancel()
+        } else {
+            music.recognizer.start()
+        }
+    }
+
     private func origin(of panel: Panel,
                         _ anchors: [String: Anchor<CGRect>],
                         _ proxy: GeometryProxy) -> UnitPoint {
@@ -179,5 +219,22 @@ struct RemoteRoot: View {
         } else {
             withAnimation(.easeIn(duration: TRMotion.sheetOut)) { panel = nil }
         }
+    }
+}
+
+/// TILLFÄLLIGT (direktiv 44). Lyssnar på igenkänningen så att AI-knappen
+/// byter läge av sig själv, och öppnar testskärmen när ett resultat eller
+/// ett besked kommit. Ett avbrott lämnar läget idle och öppnar ingenting.
+@MainActor
+private struct AIHeaderButton: View {
+    @ObservedObject var recognizer: ShazamRecognizer
+    var onTap: () -> Void
+    var onResult: () -> Void
+
+    var body: some View {
+        TRAIButton(active: recognizer.isRunning, action: onTap)
+            .onChange(of: recognizer.phase) { phase in
+                if phase == .found || phase == .failed { onResult() }
+            }
     }
 }

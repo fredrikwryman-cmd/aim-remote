@@ -51,7 +51,10 @@ final class ScreenTests: XCTestCase {
 
         // R02 enligt SPEC steg 1-3.
         XCTAssertTrue(app.buttons["Slå på eller av TV:n"].exists)
-        XCTAssertTrue(app.buttons["Välj TV"].exists)
+        // AI-knappen har tagit kaninens plats uppe till hoger i huvudet
+        // (direktiv 44). Kontrollen ar densamma: att knappen i huvudets
+        // hogra kant finns.
+        XCTAssertTrue(app.buttons["Känn igen låten"].exists)
         XCTAssertTrue(app.buttons["Sifferknappar"].exists)
         XCTAssertTrue(app.buttons["Bekräfta"].exists)
         XCTAssertTrue(app.buttons["Spola bakåt"].exists)
@@ -84,8 +87,7 @@ final class ScreenTests: XCTestCase {
     // R04 Valj TV oppnas fran TV-ikonen och stangs med X.
     func testChooseTVPanel() {
         let app = launch()
-        XCTAssertTrue(app.buttons["Välj TV"].waitForExistence(timeout: 60))
-        app.buttons["Välj TV"].tap()
+        openChooseTV(app)
         let title = app.staticTexts["Välj TV"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
 
@@ -206,6 +208,26 @@ final class ScreenTests: XCTestCase {
         return (c0 + c1 + c2) / 3
     }
 
+    /// Välj TV nås inte längre från fjärrens huvud, där AI-knappen sitter
+    /// sedan direktiv 44, utan via Inställningar och raden TV och
+    /// anslutning. Panelen som öppnas är densamma som förut.
+    private func openChooseTV(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["Inställningar"].waitForExistence(timeout: 60))
+        app.buttons["Inställningar"].tap()
+        XCTAssertTrue(app.buttons["Hjälp"].waitForExistence(timeout: 15),
+                      "fliken Inställningar öppnades inte")
+        let connection = first(app, beginningWith: "TV och anslutning")
+        XCTAssertTrue(connection.waitForExistence(timeout: 15),
+                      "hittade inte raden TV och anslutning")
+        connection.tap()
+        XCTAssertTrue(app.staticTexts["TV och anslutning"].waitForExistence(timeout: 10),
+                      "panelen TV och anslutning öppnades inte")
+        let choose = first(app, beginningWith: "Välj TV")
+        XCTAssertTrue(choose.waitForExistence(timeout: 10),
+                      "hittade inte raden Välj TV i panelen")
+        choose.tap()
+    }
+
     private func first(_ app: XCUIApplication, beginningWith prefix: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
@@ -241,16 +263,14 @@ final class BehaviourTests: XCTestCase {
     // nedsvep, och nedsvepet far inte blockeras av animationen.
     func testPanelClosesWithTheCloseButtonAndWithADragDown() {
         let app = launch()
-        XCTAssertTrue(app.buttons["Välj TV"].waitForExistence(timeout: 60))
-
-        app.buttons["Välj TV"].tap()
+        openChooseTV(app)
         let title = app.staticTexts["Välj TV"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntilSearchHasSettled(app), "sokningen kom aldrig i vila")
         app.buttons["Stäng"].tap()
         XCTAssertTrue(waitForDisappearance(title), "panelen stangdes inte med X")
 
-        app.buttons["Välj TV"].tap()
+        openChooseTV(app)
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntilSearchHasSettled(app), "sokningen kom aldrig i vila")
         let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -300,13 +320,7 @@ final class BehaviourTests: XCTestCase {
     // forklaring och knappen Sok igen.
     func testChooseTVShowsTheEmptyStateWhenNothingIsFound() {
         let app = launch()
-        // Kaninknappen uppe till höger i fjärrens huvud. Den bär
-        // identifieraren valjTV och etiketten "Välj TV"; identifieraren
-        // pekar ut just knappen, medan etiketten numera delas med panelens
-        // rubrik och med raden i Inställningar.
-        let open = app.buttons["valjTV"]
-        XCTAssertTrue(open.waitForExistence(timeout: 60))
-        open.tap()
+        openChooseTV(app)
         XCTAssertTrue(app.staticTexts["Välj TV"].waitForExistence(timeout: 10))
 
         let explanation = app.staticTexts[
@@ -314,6 +328,29 @@ final class BehaviourTests: XCTestCase {
         XCTAssertTrue(explanation.waitForExistence(timeout: 30),
                       "tomt lage visades inte i Valj TV")
         XCTAssertTrue(app.buttons["Sök igen"].exists, "tomt lage saknade Sok igen")
+    }
+
+    /// Samma väg som i ScreenTests: Välj TV nås via Inställningar sedan
+    /// AI-knappen tog kaninens plats i fjärrens huvud (direktiv 44).
+    private func openChooseTV(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["Inställningar"].waitForExistence(timeout: 60))
+        app.buttons["Inställningar"].tap()
+        XCTAssertTrue(app.buttons["Hjälp"].waitForExistence(timeout: 15),
+                      "fliken Inställningar öppnades inte")
+        let connection = app.buttons
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "TV och anslutning"))
+            .firstMatch
+        XCTAssertTrue(connection.waitForExistence(timeout: 15),
+                      "hittade inte raden TV och anslutning")
+        connection.tap()
+        XCTAssertTrue(app.staticTexts["TV och anslutning"].waitForExistence(timeout: 10),
+                      "panelen TV och anslutning öppnades inte")
+        let choose = app.buttons
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Välj TV"))
+            .firstMatch
+        XCTAssertTrue(choose.waitForExistence(timeout: 10),
+                      "hittade inte raden Välj TV i panelen")
+        choose.tap()
     }
 
     private func waitForDisappearance(_ element: XCUIElement,

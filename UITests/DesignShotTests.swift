@@ -33,11 +33,8 @@ final class DesignShotTests: XCTestCase {
         // Fjärr (facit sid 1 ljust, sid 2 mörkt)
         shoot(app, "R02_fjarr_\(theme)")
 
-        // Valj TV visar skelett medan sokningen pagar. Bilden ska visa det
-        // tomma laget, sa den tas nar forklaringen kommit fram.
-        openPanel(app, tap: app.buttons["Välj TV"], title: "Välj TV",
-                  name: "R04_valj-tv_\(theme)",
-                  settleOn: "Ingen TV hittades. Kontrollera att TV:n är på och på samma wifi.")
+        // Valj TV nas inte langre fran fjarrens huvud, dar AI-knappen sitter
+        // sedan direktiv 44. Bilden tas i installningsavsnittet nedan.
         openPanel(app, tap: app.buttons["Sifferknappar"], title: "Sifferknappar", name: "P05_123_\(theme)")
         openPanel(app, tap: app.buttons["Öppna tangentbord"], title: "Tangentbord", name: "P06_tangentbord_\(theme)")
 
@@ -61,8 +58,24 @@ final class DesignShotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Inställningar"].waitForExistence(timeout: 10))
         shoot(app, "R03_installningar_\(theme)")
 
-        openPanel(app, tap: row(app, beginningWith: "TV och anslutning"),
-                  title: "TV och anslutning", name: "P07_tv-och-anslutning_\(theme)")
+        // P07 och R04 tas i samma pass: Valj TV oppnas inifran TV och
+        // anslutning, som ar vagen dit sedan direktiv 44. Bilderna heter
+        // och visar samma saker som forut.
+        let connection = row(app, beginningWith: "TV och anslutning")
+        XCTAssertTrue(connection.waitForExistence(timeout: 15),
+                      "hittade inte raden TV och anslutning")
+        XCTAssertTrue(waitUntilHittable(connection),
+                      "raden TV och anslutning gick inte att trycka pa")
+        connection.tap()
+        XCTAssertTrue(app.staticTexts["TV och anslutning"].waitForExistence(timeout: 15),
+                      "panelen TV och anslutning oppnades inte")
+        shoot(app, "P07_tv-och-anslutning_\(theme)")
+
+        // Valj TV visar skelett medan sokningen pagar. Bilden ska visa det
+        // tomma laget, sa den tas nar forklaringen kommit fram.
+        openPanel(app, tap: row(app, beginningWith: "Välj TV"), title: "Välj TV",
+                  name: "R04_valj-tv_\(theme)",
+                  settleOn: "Ingen TV hittades. Kontrollera att TV:n är på och på samma wifi.")
         openPanel(app, tap: row(app, beginningWith: "Hjälp"),
                   title: "Hjälp", name: "P08_hjalp_\(theme)")
     }

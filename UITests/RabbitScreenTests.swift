@@ -72,8 +72,12 @@ final class RabbitScreenTests: XCTestCase {
         XCTAssertTrue(remote.waitForExistence(timeout: 30), "Fjärren kom aldrig fram.")
 
         let screen = app.frame
+        // "Välj TV" byttes mot "Känn igen låten": AI-knappen har tagit
+        // kaninens plats uppe till hoger (direktiv 44). Kontrollen ar
+        // densamma, att knappen finns och ligger inom skarmen.
         for name in ["Fjärr", "Inställningar", "Slå på eller av TV:n",
-                     "Välj TV", "Sifferknappar", "Bekräfta", "Spola bakåt"] {
+                     "Känn igen låten", "Sifferknappar", "Bekräfta",
+                     "Spola bakåt"] {
             let button = app.buttons[name]
             XCTAssertTrue(button.exists, "Knappen \(name) finns inte.")
             XCTAssertTrue(

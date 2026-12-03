@@ -15,6 +15,9 @@ import AiMCore
 struct RemoteScreen: View {
     @ObservedObject var connection: TVConnection
     var openPanel: (Panel) -> Void
+    /// AI-knappen uppe till höger. Den byggs utanför fjärren, så att fjärren
+    /// inte behöver veta något om låtigenkänningen.
+    var aiButton: AnyView
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -214,25 +217,16 @@ struct RemoteScreen: View {
 
             Spacer(minLength: 8)
 
-            // Kaninen har tagit TV-ikonens plats och gör exakt det ikonen
-            // gjorde. Etiketten "Välj TV" ligger kvar, se rapporten:
-            // designen vill kalla den "TV och anslutning", men befintliga
-            // tester letar upp knappen på den gamla etiketten.
-            Button {
-                openPanel(.chooseTV)
-            } label: {
-                headRabbit(m)
-                    .frame(width: m.tvHit.width, height: m.tvHit.height)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(TRPressStyle())
-            .accessibilityLabel("Välj TV")
-            .accessibilityIdentifier("valjTV")
-            .panelSource(.chooseTV)
-            // Tryckytan är oförändrad och står mitt för strömknappen:
-            // (52 - 44) / 2 = 4. Kaninen är större än ytan och hänger
-            // utanför den lika mycket åt alla håll, så båda har samma mitt.
-            .padding(.top, (m.headerHeight - m.tvHit.height) / 2)
+            // Fredriks AI-knapp har tagit kaninens plats. Den öppnar inte
+            // längre Välj TV, utan startar låtigenkänningen; Välj TV nås via
+            // Inställningar och via Anslut-knappen när appen inte är
+            // ansluten.
+            //
+            // Ramen är lika hög som rubrikraden, så knappen centreras på
+            // samma mittlinje som strömknappen: båda hamnar 26 pt från
+            // ramens överkant, oavsett hur höga de själva är.
+            aiButton
+                .frame(height: m.headerHeight, alignment: .center)
         }
         .padding(.leading, TR.D.Space.headerLeading)
         .padding(.trailing, TR.D.Space.headerTrailing)
@@ -243,15 +237,6 @@ struct RemoteScreen: View {
     /// samma tak som på låsskärmen: det är samma vy och samma sida. Ingen
     /// glöd och ingen puls här. Den ritas bara när fjärren är uppe — ligger
     /// Inställningar överst finns den här vyn inte alls.
-    private func headRabbit(_ m: Metrics) -> some View {
-        // Lika hög som strömknappen till vänster, mätt på den ritade
-        // kaninen. Webbytan runt den är större och hänger utanför
-        // tryckytan, som är kvar på sina 48 × 44.
-        let surface = TechRabbitTiltView.surface(forDrawnHeight: m.power)
-        return TechRabbitTiltView(isActive: true, light: scheme != .dark)
-            .frame(width: surface.width, height: surface.height)
-    }
-
     // MARK: - Statusrad
 
     /// Punkt och text direkt under TV-namnet. Ansluten andas: punkten och
