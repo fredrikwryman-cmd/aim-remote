@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AiMCore
 
 // Fjärr i Touch-stil. Byggd efter
@@ -17,9 +18,9 @@ struct RemoteScreen: View {
 
     @Environment(\.colorScheme) private var scheme
 
-    /// De vertikala måtten. Under 700 pt höjd krymps bara höjderna, enligt
-    /// avsnittet Andra skärmstorlekar i byggdirektivet. Bredder och
-    /// tryckytor ändras aldrig.
+    /// De vertikala måtten. Är HELA skärmens höjd under 700 pt krymps bara
+    /// höjderna, enligt avsnittet Andra skärmstorlekar i byggdirektivet.
+    /// Bredder och tryckytor ändras aldrig.
     private struct Metrics {
         var headerHeight: CGFloat
         var power: CGFloat
@@ -28,22 +29,25 @@ struct RemoteScreen: View {
         var smallKeyGap: CGFloat
         var dpadRow: CGFloat
         var mediaHeight: CGFloat
-        /// Vippan är lika hög som de två små knapparna plus deras luft, plus
-        /// de 10 pt som skiljer i facit (133 mot 47 + 29 + 47 = 123).
-        var rockerHeight: CGFloat { smallKeyHeight * 2 + smallKeyGap + 10 }
+        var rockerHeight: CGFloat
         var rockerPress: CGFloat { TR.D.Size.rockerPress.height }
 
+        /// Måtten rakt ur designens byggdirektiv 01.
         static let regular = Metrics(
-            headerHeight: TR.D.Space.headerHeight,
-            power: TR.D.Size.power,
-            sectionGap: TR.D.Space.sectionGap,
-            smallKeyHeight: TR.D.Size.smallKey.height,
-            smallKeyGap: TR.D.Space.smallKeyGap,
-            dpadRow: TR.D.Space.dpadRow,
-            mediaHeight: TR.D.Size.media.height
+            headerHeight: TR.D.Space.headerHeight,       // 52
+            power: TR.D.Size.power,                      // 55
+            sectionGap: TR.D.Space.sectionGap,           // 18
+            smallKeyHeight: TR.D.Size.smallKey.height,   // 47
+            smallKeyGap: TR.D.Space.smallKeyGap,         // 29
+            dpadRow: TR.D.Space.dpadRow,                 // 86
+            mediaHeight: TR.D.Size.media.height,         // 49
+            rockerHeight: TR.D.Size.rocker.height        // 133
         )
 
-        /// Höjd under 700 pt, t.ex. 375 × 667.
+        /// Hela skärmens höjd under 700 pt, t.ex. iPhone SE 375 × 667.
+        /// Vippan är de två små knapparna plus deras luft plus de 10 pt som
+        /// skiljer i facit (133 mot 47 + 29 + 47 = 123); byggdirektivet ger
+        /// inget eget mått för vippan på små skärmar.
         static let compact = Metrics(
             headerHeight: 48,
             power: 48,
@@ -51,24 +55,54 @@ struct RemoteScreen: View {
             smallKeyHeight: 44,
             smallKeyGap: 16,
             dpadRow: 64,
-            mediaHeight: 44
+            mediaHeight: 44,
+            rockerHeight: 44 * 2 + 16 + 10               // 114
         )
     }
+
+    /// Hela skärmens höjd och övre säkra yta, lästa ur fönstret. Ytan som
+    /// GeometryReader nedan mäter är redan minskad med säkra ytor och
+    /// flikfältet (ca 697 pt på en iPhone 12), så den kan inte svara på
+    /// någon av de två frågorna.
+    private enum Screen {
+        @MainActor static var window: UIWindow? {
+            let scenes = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+            return (scenes.first { $0.activationState == .foregroundActive }
+                    ?? scenes.first)?.keyWindow
+        }
+        /// Hela skärmens höjd, säkra ytor inräknade.
+        @MainActor static var height: CGFloat { window?.bounds.height ?? 844 }
+        /// Övre säkra ytan: 47 på iPhone 12, 59 med Dynamic Island.
+        @MainActor static var topInset: CGFloat { window?.safeAreaInsets.top ?? 47 }
+    }
+
+    /// Headerns överkant ska ligga 59 pt från skärmens överkant på alla
+    /// telefoner. Innehållet börjar vid den säkra ytans kant, så det som
+    /// fattas läggs till här.
+    private static let headerTopFromScreen: CGFloat = 59
 
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            let m = size.height < 700 ? Metrics.compact : Metrics.regular
+            // Kompakt läge avgörs av HELA skärmens höjd, inte av ytan som
+            // blir över mellan säkra ytor och flikfält. En iPhone 12 har
+            // 844 pt skärm men bara ca 697 pt kvar här, och ritade därför
+            // fjärren i kompakta mått i bygge 33.
+            let m = Screen.height < 700 ? Metrics.compact : Metrics.regular
             // Knappområdet behåller 390-måtten och centreras horisontellt.
             let keysWidth = min(TR.D.Space.keysWidth, size.width)
             VStack(spacing: 0) {
                 header(m)
                 status(m).padding(.top, TR.D.Space.statusTop)
-                // Extra höjd fördelas lika ovanför och under knappområdet.
-                Spacer(minLength: TR.D.Space.keysTop)
-                keys(m).frame(width: keysWidth)
+                keys(m)
+                    .frame(width: keysWidth)
+                    .padding(.top, TR.D.Space.keysTop)
+                // Allt som blir över hamnar under mediaraden. Ingen luft
+                // ovanför blocket och ingen vertikal centrering.
                 Spacer(minLength: 0)
             }
+            .padding(.top, max(0, Self.headerTopFromScreen - Screen.topInset))
             .frame(width: size.width, height: size.height, alignment: .top)
         }
     }
