@@ -8,8 +8,7 @@ struct SettingsScreen: View {
     @Binding var haptics: Bool
     @Binding var appearanceRaw: String
     var openPanel: (Panel) -> Void
-    /// TILLFÄLLIGT (direktiv 41/44): öppnar musikfunktionens testskärm, som
-    /// RemoteRoot äger.
+    /// Öppnar skärmen Låtigenkänning, som RemoteRoot äger.
     var openMusic: () -> Void
 
     @Environment(\.colorScheme) private var scheme

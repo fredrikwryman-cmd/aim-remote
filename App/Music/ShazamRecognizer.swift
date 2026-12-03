@@ -36,6 +36,15 @@ final class ShazamRecognizer: NSObject, ObservableObject {
     @Published private(set) var diagnosis: String?
     @Published private(set) var route: String?
 
+    /// Varför den senaste igenkänningen misslyckades. Styr vilken av
+    /// skärmens felbilder som visas: ingen träff, inget nät eller nekad
+    /// mikrofon. Beskedet i `message` är oförändrat.
+    enum Failure: Equatable {
+        case noMatch, network, microphone, audio, service
+    }
+
+    @Published private(set) var failure: Failure?
+
     /// Anropas när en låt känts igen, så att historiken och spellistan kan
     /// ta emot den.
     var onMatch: ((RecognizedSong) -> Void)?
@@ -59,7 +68,7 @@ final class ShazamRecognizer: NSObject, ObservableObject {
     private var deadline: Task<Void, Never>?
     /// Senaste felet från ramverket. Lyssningen fortsätter, och felet
     /// rapporteras först om tiden går ut utan träff.
-    private var pending: (text: String, detail: String)?
+    private var pending: (text: String, detail: String, kind: Failure)?
 
     var isRunning: Bool { phase == .listening }
 
@@ -71,11 +80,12 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         song = nil
         message = nil
         diagnosis = nil
+        failure = nil
         pending = nil
 
         Task {
             guard await MicrophoneAccess.request() else {
-                fail(MicrophoneAccess.deniedMessage, detail: nil)
+                fail(MicrophoneAccess.deniedMessage, detail: nil, kind: .microphone)
                 return
             }
             guard phase == .listening else { return }
@@ -88,6 +98,7 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         teardown()
         phase = .idle
         message = nil
+        failure = nil
         onFinish?()
     }
 
@@ -107,9 +118,9 @@ final class ShazamRecognizer: NSObject, ObservableObject {
             // Tiden ute. Fanns ett fel på vägen är det det som redovisas,
             // annars var det helt enkelt ingen träff.
             if let pending {
-                fail(pending.text, detail: pending.detail)
+                fail(pending.text, detail: pending.detail, kind: pending.kind)
             } else {
-                fail(Self.noMatchText, detail: nil)
+                fail(Self.noMatchText, detail: nil, kind: .noMatch)
             }
         }
     }
@@ -128,11 +139,13 @@ final class ShazamRecognizer: NSObject, ObservableObject {
             case .match(let match):
                 self.succeed(Self.song(from: match))
             case .noMatch:
-                self.fail(Self.noMatchText, detail: nil)
+                self.fail(Self.noMatchText, detail: nil, kind: .noMatch)
             case .error(let error, _):
                 self.report(error, immediate: true)
             @unknown default:
-                self.fail(Self.noMatchText, detail: "okänt svar från SHManagedSession")
+                self.fail(Self.noMatchText,
+                          detail: "okänt svar från SHManagedSession",
+                          kind: .noMatch)
             }
         }
     }
@@ -193,25 +206,27 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         song = found
         message = nil
         diagnosis = nil
+        failure = nil
         phase = .found
         onMatch?(found)
         onFinish?()
     }
 
-    private func fail(_ text: String, detail: String?) {
+    private func fail(_ text: String, detail: String?, kind: Failure = .service) {
         guard phase == .listening else { return }
         teardown()
         message = text
         diagnosis = detail
+        failure = kind
         phase = .failed
         onFinish?()
     }
 
     /// Lägger undan ett fel utan att avbryta. Går tiden ut utan träff är det
     /// det här felet som visas.
-    private func remember(_ text: String, _ detail: String) {
+    private func remember(_ text: String, _ detail: String, _ kind: Failure) {
         guard phase == .listening else { return }
-        pending = (text, detail)
+        pending = (text, detail, kind)
     }
 
     // MARK: - Felen
@@ -269,26 +284,31 @@ final class ShazamRecognizer: NSObject, ObservableObject {
 
         let shazam = ns.domain.contains("ShazamKit")
         let text: String
+        let kind: Failure
         var fatal = immediate
 
         if shazam && (ns.code == 100 || ns.code == 101) {
             // Ljudet duger inte. Det går inte över av sig självt.
             text = "Ljudet från mikrofonen kunde inte läsas av ShazamKit."
+            kind = .audio
             fatal = true
         } else if shazam && (ns.code == 200 || ns.code == 201) {
             // Signaturen var ogiltig eller för kort. Det är inte ett fel hos
             // tjänsten, utan samma sak som ingen träff.
             text = Self.noMatchText
+            kind = .noMatch
         } else if Self.isOffline(ns) {
             text = "Appen kunde inte nå Shazam. Kontrollera att telefonen har internet."
+            kind = .network
         } else {
             text = "Låten kunde inte kännas igen just nu. Prova igen om en stund."
+            kind = .service
         }
 
         if fatal {
-            fail(text, detail: detail)
+            fail(text, detail: detail, kind: kind)
         } else {
-            remember(text, detail)
+            remember(text, detail, kind)
         }
     }
 

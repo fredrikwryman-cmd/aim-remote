@@ -44,6 +44,18 @@ final class MusicPlaylistService: ObservableObject {
         set { defaults.set(Array(newValue), forKey: addedKey) }
     }
 
+    /// Sant när låten redan ligger i spellistan. Skärmen visar då
+    /// "Finns i spellistan" i stället för "Lägg till i spellista".
+    func contains(_ song: RecognizedSong) -> Bool {
+        added.contains(song.identity)
+    }
+
+    /// Adressen till spellistan, när Apple Music har gett oss en. Används
+    /// av knappen Visa spellista, tills spellisteskärmen finns.
+    var playlistURL: URL? {
+        playlist?.url
+    }
+
     // MARK: - Tillstånd
 
     /// Läser av läget utan att fråga användaren om något.

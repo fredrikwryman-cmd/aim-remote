@@ -23,10 +23,9 @@ struct RemoteRoot: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// TILLFÄLLIGT (direktiv 41/44). Motorn bakom AI-knappen i fjärrens
-    /// huvud och bakom testraden i Inställningar. Den ligger här, och inte i
-    /// någon av skärmarna, eftersom båda ska använda samma motor.
-    /// Testskärmen ersätts av Fredriks resultatkort.
+    /// Motorn bakom AI-knappen i fjärrens huvud och bakom raden i
+    /// Inställningar. Den ligger här, och inte i någon av skärmarna,
+    /// eftersom båda ska använda samma motor.
     @StateObject private var music = MusicCenter()
     @State private var musicOpen = false
 
@@ -81,12 +80,12 @@ struct RemoteRoot: View {
         // ingen panel ligger över den; bakgrunden stoppar den själv när
         // appen inte är aktiv eller Minska rörelse är på.
         .background(TRCanvasBackground(motionActive: tab == .remote && panel == nil))
-        // TILLFÄLLIGT (direktiv 41/44). Testskärmen ligger som ett lager
-        // över allt utom kaninlåset, så att den nås både från AI-knappen i
-        // fjärren och från raden i Inställningar.
+        // Skärmen Låtigenkänning ligger som ett lager över allt utom
+        // kaninlåset, så att den nås både från AI-knappen i fjärren och
+        // från raden i Inställningar.
         .overlay {
             if musicOpen {
-                MusicTestScreen(center: music) { musicOpen = false }
+                SongRecognitionScreen(center: music) { musicOpen = false }
                     .transition(.opacity)
             }
         }
@@ -222,9 +221,8 @@ struct RemoteRoot: View {
     }
 }
 
-/// TILLFÄLLIGT (direktiv 44). Lyssnar på igenkänningen så att AI-knappen
-/// byter läge av sig själv, och öppnar testskärmen när ett resultat eller
-/// ett besked kommit. Ett avbrott lämnar läget idle och öppnar ingenting.
+/// Lyssnar på igenkänningen så att AI-knappen byter läge av sig själv, och
+/// öppnar skärmen Låtigenkänning när ett resultat eller ett besked kommit. Ett avbrott lämnar läget idle och öppnar ingenting.
 @MainActor
 private struct AIHeaderButton: View {
     @ObservedObject var recognizer: ShazamRecognizer

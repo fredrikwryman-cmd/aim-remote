@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Låtigenkänning · Radial rytm</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&display=swap">
+<style>
+/* VOICE: appens egen mörka yta, lugn och exakt
+   IDEA: skärmen Låtigenkänning som riktig, klickbar app
+   PICTURE: telefonen med den radiella ringen i mitten
+   COLOUR and TYPE: appens bakgrund (mörkt, grön glöd nere till höger, glansband), grönt #2fe06e, Archivo
+   LAYOUT: telefon till vänster, genvägar till alla lägen till höger, staplat på mobil */
+:root{color-scheme:dark;--g:#2fe06e;--ink:#eef5f0;--mut:#9fb3a7;--line:rgba(255,255,255,.09);--glass:rgba(255,255,255,.045)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#05090b;color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;min-height:100vh}
+.wrap{display:flex;gap:32px;justify-content:center;align-items:flex-start;flex-wrap:wrap;padding:28px 16px 40px}
+.phone{width:390px;max-width:100%;border-radius:52px;padding:12px;background:linear-gradient(145deg,#3a3d40,#121314 40%,#2b2d2f);box-shadow:0 40px 90px rgba(0,0,0,.7)}
+.scr{--ink:#eef5f0;--gt:#3ee57c;--line:rgba(255,255,255,.08);--glass:rgba(255,255,255,.045);--card:rgba(20,28,33,.72);--mini:rgba(20,34,30,.95);--tab:rgba(20,28,33,.6);--tabIn:#9aa5ae;--tabS:#141c21;--swOff:#2b353c;--badge:#0e3b22;--shine:rgba(255,255,255,.06);--coreBg:radial-gradient(circle at 50% 35%,rgba(47,224,110,.10),rgba(8,20,16,.85) 70%);
+ --scrBg:radial-gradient(133% 76% at 108% 85%,#0BC046 0%,rgba(7,150,47,.92) 35%,rgba(5,89,42,.62) 70%,rgba(4,64,31,0) 100%),linear-gradient(#0E161A,#0B1319 50%,#090F14);
+ position:relative;height:820px;border-radius:42px;overflow:hidden;display:flex;flex-direction:column;color:var(--ink);background:var(--scrBg)}
+.scr.light{color-scheme:light;--g:#1FB24E;--gt:#157535;--ink:#111417;--mut:#646C75;--line:rgba(17,20,23,.08);--glass:rgba(255,255,255,.55);--card:rgba(247,248,249,.72);--mini:rgba(255,255,255,.96);--tab:rgba(247,248,249,.72);--tabIn:#646C75;--tabS:#F7F8F9;--swOff:#d5dae0;--badge:#1FB24E;--shine:rgba(255,255,255,.5);--coreBg:radial-gradient(circle at 50% 35%,rgba(31,178,78,.08),rgba(255,255,255,.85) 70%);
+ --scrBg:radial-gradient(123% 78% at 106% 90%,#12C94E 0%,rgba(47,217,102,.88) 35%,rgba(143,232,174,.6) 70%,rgba(230,246,239,0) 100%),linear-gradient(to bottom left,#E0E5EE,#EBEEF5 45%,#EEF1F6)}
+.scr::before{content:"";position:absolute;inset:-30% 25% 10% -70%;background:linear-gradient(118deg,transparent 42%,var(--shine) 50%,transparent 58%);pointer-events:none;z-index:0}
+.scr>*{position:relative;z-index:1}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:16px 30px 4px;font-weight:600;font-size:15px}
+.island{width:110px;height:32px;border-radius:20px;background:#000}
+.bat{background:#f5c84b;color:#111;border-radius:5px;padding:0 5px;font-size:12px;font-weight:700}
+.hd{display:flex;align-items:center;gap:6px;padding:12px 22px 4px;min-height:48px}
+.hd h1{font-size:21px;font-weight:700;margin:0;flex:1;letter-spacing:-.01em}
+.ib{width:40px;height:40px;border:0;background:none;color:var(--ink);display:grid;place-items:center;border-radius:12px;cursor:pointer}
+.ib:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+main{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 22px 16px;scrollbar-width:none}
+main::-webkit-scrollbar{display:none}
+.st{display:flex;justify-content:center;align-items:center;gap:8px;color:var(--ink);font-weight:600;font-size:15px;height:26px;margin-top:2px}
+.ringbox{position:relative;width:270px;height:270px;margin:4px auto 0}
+.ringbox>svg{position:absolute;inset:0}
+.core{position:absolute;left:50%;top:50%;width:156px;height:156px;transform:translate(-50%,-50%);border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--coreBg);box-shadow:inset 0 0 0 1px rgba(47,224,110,.3),0 0 40px rgba(0,0,0,.45)}
+.core.cov{box-shadow:inset 0 0 0 2px rgba(47,224,110,.45),0 0 30px rgba(47,224,110,.25)}
+.cover{position:absolute;inset:0}
+.badge{position:absolute;left:50%;top:6px;transform:translateX(-50%);width:50px;height:50px;border-radius:50%;background:var(--badge);border:2px solid var(--g);display:grid;place-items:center;box-shadow:0 0 22px rgba(47,224,110,.6);z-index:3}
+.t1{text-align:center;font-size:26px;font-weight:700;margin:14px 0 2px;letter-spacing:-.01em}
+.t2{text-align:center;color:var(--mut);font-size:16px;margin:0 0 18px}
+.msg{text-align:center;font-size:18px;font-weight:500;margin:20px 6px 20px;line-height:1.38}
+.btn{width:100%;height:52px;border-radius:26px;border:0;font:700 17px Archivo,system-ui;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;color:#05230f;background:linear-gradient(#5dff8c,#22d85a);box-shadow:0 8px 22px rgba(47,224,110,.28),inset 0 1px 0 rgba(255,255,255,.5);transition:transform .12s}
+.btn:active{transform:scale(.98)}
+.btn.sec{background:var(--glass);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);height:48px;font-weight:600;font-size:16px}
+.btn.out{background:rgba(47,224,110,.08);color:var(--ink);box-shadow:inset 0 0 0 1.5px rgba(47,224,110,.55)}
+.stack{display:grid;gap:10px}
+.card{background:var(--card);border-radius:20px;box-shadow:inset 0 0 0 1px var(--line);padding:4px 16px}
+.tog{display:flex;align-items:center;gap:12px;height:56px}
+.tog span{flex:1;font-size:16px}
+.sw{width:52px;height:31px;border-radius:16px;background:var(--swOff);border:0;position:relative;cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw.on{background:var(--g)}.sw.on::after{transform:translateX(21px)}
+.ask{margin-top:10px;padding:14px 16px 16px;text-align:center}
+.ask p{margin:0 0 12px;font-size:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two .btn{height:44px;font-size:16px}
+.link{display:flex;align-items:center;gap:12px;height:52px;width:100%;background:none;border:0;color:var(--ink);font:500 16px Archivo;cursor:pointer;padding:0}
+.link b{flex:1;text-align:left;font-weight:500}.link em{font-style:normal;color:var(--mut)}
+.sh{display:flex;justify-content:space-between;align-items:baseline;margin:16px 2px 10px}
+.sh h2{margin:0;font-size:22px;font-weight:700}
+.sh button{background:none;border:0;color:var(--gt);font:600 15px Archivo;cursor:pointer}
+.row{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 8px;border-radius:16px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);margin-bottom:8px;transition:opacity .25s,transform .25s}
+.row.now{box-shadow:inset 3px 0 0 var(--g),inset 0 0 0 1px rgba(47,224,110,.3)}
+.thumb{width:52px;height:52px;border-radius:10px;flex:none;position:relative;overflow:hidden}
+.ti{flex:1}.ti b{display:block;font-weight:600;font-size:16px}.ti small{color:var(--mut);font-size:14px}
+.mini{display:flex;align-items:center;gap:12px;padding:8px 12px 8px 8px;margin:0 12px 8px;border-radius:18px;background:var(--mini);box-shadow:inset 0 0 0 1px rgba(47,224,110,.3),0 -6px 20px rgba(0,0,0,.35)}
+.tab{display:flex;justify-content:space-around;padding:10px 0 6px;margin:0 8px;border-radius:24px 24px 0 0;background:var(--tab);box-shadow:inset 0 1px 0 var(--line)}
+.tb{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:14px;color:var(--tabIn);background:none;border:0;font-family:inherit;cursor:pointer}
+.tb.on{color:var(--gt)}.tb.on::after{content:"";width:46px;height:4px;border-radius:2px;background:var(--g);margin-top:4px}
+.home{width:140px;height:5px;border-radius:3px;background:var(--ink);margin:8px auto 10px}
+.toast{position:absolute;left:50%;bottom:120px;transform:translate(-50%,20px);background:var(--mini);box-shadow:inset 0 0 0 1px rgba(47,224,110,.4);padding:10px 16px;border-radius:14px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:5;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);background:var(--glass);font-size:15px}
+.ok{display:flex;justify-content:center;align-items:center;gap:8px;font-weight:600;font-size:18px;margin:16px 0 8px}
+.side{width:340px;max-width:100%}
+.side h2{font-size:20px;margin:6px 0 4px}.side p{color:var(--mut);margin:0 0 14px;font-size:15px}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:22px}
+.chip{text-align:left;background:#0d1714;color:var(--ink);border:1px solid #1d2c26;border-radius:12px;padding:10px 12px;font:500 14px Archivo;cursor:pointer}
+.chip span{color:var(--g);font-weight:700;margin-right:6px}
+.chip.on{border-color:var(--g);background:#0f2a1c}
+.sim label{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:15px;cursor:pointer}
+.sim input{accent-color:var(--g);width:18px;height:18px}
+.note{font-size:13px;color:#7f948a;margin-top:16px}
+#scr.lockon .hd,#scr.lockon .tab,#scr.lockon #mini{display:none}
+.lk{display:flex;flex-direction:column;align-items:center;padding-top:20px}
+.lkt{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:34px}
+.lkt b{font-size:84px;font-weight:600;line-height:1;letter-spacing:-.02em}.lkt span{font-size:19px;font-weight:500}
+.nt{width:100%;text-align:left;border:0;border-radius:22px;padding:12px 14px;color:var(--ink);font-family:inherit;cursor:pointer;background:var(--mini);backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px var(--line),0 10px 30px rgba(0,0,0,.25)}
+.nh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);margin-bottom:6px}.nh span:nth-child(2){flex:1}.nh em{font-style:normal}
+.ai{width:22px;height:22px;border-radius:6px;background:var(--g);display:grid;place-items:center;flex:none}.ai svg{width:15px;height:auto}
+.nb{display:flex;align-items:center;gap:12px}.nb>div:first-child{flex:1;display:flex;flex-direction:column}.nb b{font-size:16px}.nb span{font-size:15px}.nb small{font-size:14px;color:var(--mut)}
+@keyframes eq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.eq rect{transform-box:fill-box;transform-origin:center;animation:eq .9s ease-in-out infinite}
+.eq rect:nth-child(2){animation-duration:.7s;animation-delay:-.2s}.eq rect:nth-child(3){animation-duration:1.05s;animation-delay:-.5s}.eq rect:nth-child(4){animation-duration:.8s;animation-delay:-.3s}.eq rect:nth-child(5){animation-duration:1.1s}
+@media (prefers-reduced-motion:reduce){.eq rect{animation:none}}
+@media (max-width:420px){.phone{padding:0;border-radius:0;background:none;box-shadow:none}.scr{border-radius:0;height:100svh}.wrap{padding:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone"><div class="scr" id="scr">
+    <div class="sb"><span>21:40</span><span class="island" aria-hidden="true"></span><span class="bat">14</span></div>
+    <div class="hd" id="hd"></div>
+    <main id="v"></main>
+    <div id="mini"></div>
+    <nav class="tab">
+      <button class="tb"><svg width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="14" height="26" rx="7"/><circle cx="13" cy="9" r="2.5"/><circle cx="11" cy="16" r="1" fill="currentColor"/><circle cx="15" cy="16" r="1" fill="currentColor"/><circle cx="11" cy="20" r="1" fill="currentColor"/><circle cx="15" cy="20" r="1" fill="currentColor"/></svg>Fjärr</button>
+      <button class="tb on"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h22M4 15h22M4 22h22"/><circle cx="18" cy="8" r="3" style="fill:var(--tabS)"/><circle cx="10" cy="15" r="3" style="fill:var(--tabS)"/><circle cx="18" cy="22" r="3" style="fill:var(--tabS)"/></svg>Inställningar</button>
+    </nav>
+    <div class="home"></div>
+    <div class="toast" id="toast"></div>
+  </div></div>
+
+  <aside class="side">
+    <h2>Tema</h2>
+    <div class="sim" id="theme" style="display:flex;gap:22px;margin-bottom:18px"><label><input type="radio" name="th" value="dark" checked> Mörkt</label><label><input type="radio" name="th" value="light"> Ljust</label></div>
+    <h2>Alla lägen</h2>
+    <p>Klicka dig fram i telefonen som i appen, eller hoppa direkt till ett läge här.</p>
+    <div class="chips" id="chips"></div>
+    <h2>Vad Shazam svarar</h2>
+    <p>Styr vad som händer när du trycker Känn igen låten.</p>
+    <div class="sim" id="sim">
+      <label><input type="radio" name="o" value="hit" checked> Låten hittas</label>
+      <label><input type="radio" name="o" value="miss"> Ingen träff</label>
+      <label><input type="radio" name="o" value="net"> Inget nät</label>
+      <label><input type="radio" name="o" value="mic"> Mikrofonen nekad</label>
+    </div>
+    <h2 style="margin-top:18px">Apple Music</h2>
+    <div class="sim"><label><input type="checkbox" id="sub" checked> Har prenumeration</label></div>
+    <p class="note">Låtar och omslag är påhittade exempel.</p>
+  </aside>
+</div>
+<script>
+{
+const PAL={dark:{g:'#2fe06e',ic:'#dfe7e2',mut:'#9fb3a7',on:'#05230f',ink2:'#e6eee9',icm:'#9fc0ae',coreS:'#0b1712',ck:'#062b14',tick:'#1f8a48',tickO:.75,err:'#1e6a3d',errO:.6,ply:'#fff'},light:{g:'#1FB24E',ic:'#16191C',mut:'#646C75',on:'#05230f',ink2:'#111417',icm:'#646C75',coreS:'#EEF1F6',ck:'#fff',tick:'#1FB24E',tickO:.45,err:'#646C75',errO:.35,ply:'#111417'}};
+let P=PAL.dark;
+const $=s=>document.querySelector(s);
+const COV={
+ dance:'radial-gradient(circle at 55% 38%,#e9b38a 0 9%,transparent 10%),radial-gradient(ellipse at 55% 30%,#1a1a24 0 22%,transparent 23%),radial-gradient(ellipse at 55% 80%,#26283a 0 34%,transparent 35%),radial-gradient(circle at 20% 70%,#f19a3e 0 6%,transparent 18%),linear-gradient(160deg,#1d3b52,#0d1a26 60%,#2d1a12)',
+ midnatt:'radial-gradient(circle at 50% 30%,#fff 0 5%,#cfe0ff 6%,transparent 12%),linear-gradient(transparent 62%,#0b1a14 63%),linear-gradient(#0b1f45,#163a6e 60%,#0e2a3a)',
+ horisont:'radial-gradient(circle at 50% 66%,#ffd47a 0 7%,transparent 16%),linear-gradient(#352d6b,#b5427a 45%,#f08a4b 64%,#1c1a30 66%,#2b2540)',
+ norrsken:'radial-gradient(ellipse at 40% 40%,rgba(80,255,170,.9) 0 18%,transparent 40%),radial-gradient(ellipse at 70% 30%,rgba(120,120,255,.6) 0 12%,transparent 30%),linear-gradient(transparent 68%,#1b2530 69%),linear-gradient(#071321,#0d2b3d)',
+ glod:'radial-gradient(circle at 30% 70%,#ff6b4a 0 14%,transparent 32%),linear-gradient(135deg,#2a0f2e,#5a1d3a 55%,#1a0d1f)',
+ is:'radial-gradient(circle at 70% 30%,#bfe6ff 0 10%,transparent 30%),linear-gradient(160deg,#0d2a3a,#174a63 50%,#071822)',
+ hav:'linear-gradient(transparent 55%,#0a3d52 56%),radial-gradient(circle at 50% 50%,#ffe3a0 0 6%,transparent 14%),linear-gradient(#ffb27a,#e46b6b 55%,#0a3d52 56%)'
+};
+const SONGS=[
+ {id:1,t:'Dance Again',a:'Kite',c:'dance'},{id:2,t:'Midnattsljus',a:'Nova',c:'midnatt'},
+ {id:3,t:'Horisont',a:'Vela',c:'horisont'},{id:4,t:'Norrsken',a:'Eko',c:'norrsken'}];
+const SUGG=[{id:11,t:'Glöd',a:'Kite',c:'glod'},{id:12,t:'Is och eld',a:'Nova',c:'is'},{id:13,t:'Havsbris',a:'Vela',c:'hav'}];
+const S={sub:true,prev:'hit',v:'idle',listenMode:false,hist:SONGS.map((s,i)=>({...s,fav:i==0||i==2})),cur:SONGS[0],pl:SONGS.slice(),perm:false,next:0,playing:null,paused:false,sugg:SUGG.map(s=>({...s,st:0})),after:null};
+let timers=[],raf=0;
+const clearT=()=>{timers.forEach(clearTimeout);timers=[];cancelAnimationFrame(raf)};
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800)};
+const bars=(n=5,h=22,c=P.g,anim=false)=>{const w=4,g=4,H=[.45,.75,1,.75,.45];let r='';for(let i=0;i<n;i++){const hh=h*H[i%5];r+=`<rect x="${i*(w+g)}" y="${(h-hh)/2}" width="${w}" height="${hh}" rx="2" fill="${c}"/>`}return `<svg class="${anim?'eq':''}" width="${n*(w+g)-g}" height="${h}" viewBox="0 0 ${n*(w+g)-g} ${h}" aria-hidden="true">${r}</svg>`};
+let I;function mkI(){I={
+ x:`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>`,
+ back:`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l-8 8 8 8"/></svg>`,
+ note:`<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M9 17.5V6l11-2.5v11.5"/><path d="M9 17.5a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm11-2.5a3 3 0 1 1-3-3 3 3 0 0 1 3 3z"/><path d="M9 6l11-2.5v3L9 9z"/></svg>`,
+ plus:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+ retry:`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>`,
+ ext:`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>`,
+ list:`<svg width="24" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 4h14M3 11h10M3 18h10"/><path d="M17 11l6 4-6 4z" fill="currentColor"/></svg>`,
+ listp:`<svg width="22" height="20" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 4h14M3 11h10M3 18h8M20 14v8M16 18h8"/></svg>`,
+ play:`<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>`,
+ pause:`<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>`,
+ next:`<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M4 5v14l11-7z"/><rect x="16" y="5" width="3" height="14" rx="1"/></svg>`,
+ star:f=>`<svg width="26" height="26" viewBox="0 0 24 24" fill="${f?P.g:'none'}" stroke="${f?P.g:P.ic}" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg>`,
+ trash:`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${P.ic}" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>`,
+ check:`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+ checkc:`<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="${P.g}"/><path d="M7.5 13.5l4 4 7-8" fill="none" stroke="${P.ck}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+ qnote:`<svg width="74" height="74" viewBox="0 0 64 64" fill="none" stroke="${P.icm}" stroke-width="3.5"><path d="M22 44V16l22-5v27"/><circle cx="17" cy="44" r="6" fill="${P.icm}"/><circle cx="39" cy="38" r="6" fill="${P.icm}"/><circle cx="48" cy="48" r="8" fill="${P.coreS}"/><path d="M45.5 45.5a2.6 2.6 0 1 1 3.4 2.4c-.6.3-.9.8-.9 1.4" stroke-width="2.5" stroke-linecap="round"/><circle cx="48" cy="53" r=".6" fill="${P.icm}"/></svg>`,
+ wifi:`<svg width="74" height="74" viewBox="0 0 64 64" fill="none" stroke="${P.icm}" stroke-width="4" stroke-linecap="round"><path d="M10 25a32 32 0 0 1 44 0M17 33a22 22 0 0 1 30 0M24 41a12 12 0 0 1 16 0"/><circle cx="32" cy="49" r="3" fill="${P.icm}"/><path d="M48 12L18 54"/></svg>`,
+ mic:`<svg width="74" height="74" viewBox="0 0 64 64" fill="none" stroke="${P.ink2}" stroke-width="3.5" stroke-linecap="round"><rect x="24" y="8" width="16" height="30" rx="8"/><path d="M16 30a16 16 0 0 0 32 0M32 46v9M24 55h16"/><path d="M50 10L14 54"/></svg>`,
+ am:`<svg width="70" height="70" viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="14" fill="none" stroke="${P.g}" stroke-width="3"/><path d="M26 42V22l16-4v20" fill="none" stroke="${P.ink2}" stroke-width="3.5"/><circle cx="22" cy="42" r="5" fill="${P.ink2}"/><circle cx="38" cy="38" r="5" fill="${P.ink2}"/></svg>`,
+ listn:`<svg width="52" height="52" viewBox="0 0 26 22" fill="none" stroke="${P.g}" stroke-width="2" stroke-linecap="round"><path d="M2 5h11M2 11h9M2 17h9"/><path d="M17 17V4l6-1.5"/><circle cx="15" cy="17" r="2.6" fill="${P.g}"/></svg>`,
+ note2:`<svg width="52" height="52" viewBox="0 0 24 24" fill="${P.g}"><path d="M9 17.5V6l11-2.5v11.5" fill="none" stroke="${P.g}" stroke-width="2"/><circle cx="6" cy="17.5" r="3"/><circle cx="17" cy="15" r="3"/></svg>`,
+ lock:`<svg width="20" height="24" viewBox="0 0 20 24" fill="currentColor"><rect x="2" y="10" width="16" height="13" rx="3"/><path d="M5.5 10V7a4.5 4.5 0 0 1 9 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`,
+ ok:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+}}
+mkI();
+const N=64,R1=104;
+function ringSVG(mode){
+ let r='';for(let i=0;i<N;i++){const a=i/N*Math.PI*2-Math.PI/2,c=Math.cos(a),s=Math.sin(a);r+=`<line data-i="${i}" x1="${135+c*R1}" y1="${135+s*R1}" x2="${135+c*(R1+12)}" y2="${135+s*(R1+12)}"/>`}
+ const st={idle:`stroke="${P.tick}" stroke-opacity="${P.tickO}"`,listen:`stroke="${P.g}"`,hit:`stroke="${P.g}" filter="url(#gl)"`,err:`stroke="${P.err}" stroke-opacity="${P.errO}"`}[mode];
+ return `<svg width="270" height="270" viewBox="0 0 270 270" aria-hidden="true"><defs><filter id="gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g id="ticks" ${st} stroke-width="5.5" stroke-linecap="round">${r}</g></svg>`;
+}
+function ring(mode,core,cls='',badge=''){return `<div class="ringbox" data-mode="${mode}">${ringSVG(mode)}<div class="core ${cls}">${core}</div>${badge}</div>`}
+const cov=c=>`<div class="cover" style="background:${COV[c]}"></div>`;
+function animRing(){
+ const ls=[...document.querySelectorAll('#ticks line')];if(!ls.length)return;
+ const mode=document.querySelector('.ringbox').dataset.mode;
+ const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ const t0=performance.now();
+ const step=t=>{const k=(t-t0)/1000;ls.forEach((l,i)=>{const a=i/N*Math.PI*2-Math.PI/2;let len;
+  if(mode==='listen')len=8+Math.max(0,Math.sin(i*.55+k*5.2)*14+Math.sin(i*1.7-k*3.1)*10+Math.sin(i*.21+k*1.3)*6);
+  else if(mode==='hit')len=13+Math.sin(i*.4+k*2.2)*3;
+  else len=11;
+  if(reduce)len=mode==='listen'?18:len;
+  l.setAttribute('x2',135+Math.cos(a)*(R1+len));l.setAttribute('y2',135+Math.sin(a)*(R1+len));
+  if(mode==='listen')l.setAttribute('stroke-opacity',(.35+Math.min(1,len/26)*.65).toFixed(2));});
+  if(!reduce&&(mode==='listen'||mode==='hit'))raf=requestAnimationFrame(step)};
+ raf=requestAnimationFrame(step);
+}
+const head=(back,title='Låtigenkänning')=>`${back?`<button class="ib" data-a="${back}" aria-label="Tillbaka">${I.back}</button>`:''}<h1>${title}</h1><button class="ib" data-a="close" aria-label="Stäng">${I.x}</button>`;
+const toggle=()=>`<div class="card"><div class="tog">${bars(5,20,P.ic)}<span>Lyssningsläge</span><button class="sw ${S.listenMode?'on':''}" data-a="lm" role="switch" aria-checked="${S.listenMode}" aria-label="Lyssningsläge"></button></div></div>`;
+const histLink=()=>`<button class="link" data-a="hist">${bars(5,18,P.mut)}<b>Historik</b><em>${S.hist.length} låtar ›</em></button>`;
+const V={
+ idle(){return `<div class="st">${bars(5,20)} Redo att lyssna</div>${ring('idle',bars(5,56))}
+  <div class="t1">Vilken låt spelas?</div><p class="t2">Tryck för att känna igen musiken.</p>
+  <div class="stack"><button class="btn" data-a="go">${bars(5,20,P.on)} Känn igen låten</button>${toggle()}
+  ${S.ask?`<div class="card ask"><p>Vill du veta vilken låt det är?</p><div class="two"><button class="btn" data-a="yes">Ja</button><button class="btn sec" data-a="no">Nej</button></div></div>`:''}
+  ${histLink()}</div>`},
+ listen(){return `<div class="st">${bars(5,20,P.g,true)} Lyssnar …</div>${ring('listen',bars(5,60,P.g,true))}
+  <div class="t1">Söker efter låten</div><p class="t2">Låt musiken spela en stund.</p>
+  <div class="stack"><button class="btn out" data-a="cancel"><svg width="18" height="18"><rect width="18" height="18" rx="3" fill="${P.g}"/></svg> Avbryt</button>${toggle()}</div>`},
+ hit(){const c=S.cur,inPl=S.pl.some(s=>s.id===c.id);return `<div class="st">${bars(5,20)} Låt hittad</div>${ring('hit',cov(c.c),'cov')}
+  <div class="t1">${c.t}</div><p class="t2">${c.a}</p>
+  <div class="stack"><button class="btn" data-a="am">${I.note} Öppna i Apple Music</button>
+  <button class="btn sec" data-a="${inPl?'saved':'add'}">${inPl?I.ok+' Finns i spellistan':I.plus+' Lägg till i spellista'}</button>${toggle()}</div>`},
+ saved(){const c=S.cur;return `<div style="height:26px"></div>${ring('hit',cov(c.c),'cov',`<div class="badge">${I.check}</div>`)}
+  <div class="ok">${I.checkc} Tillagd i spellistan</div><div style="text-align:center"><span class="pill">${I.listp} Tech Rabbit</span></div>
+  <div class="t1" style="margin-top:12px">${c.t}</div><p class="t2">${c.a}</p>
+  <button class="btn" data-a="pl">${I.list} Visa spellista</button>`},
+ miss(){return err(I.qnote,'Ingen låt hittades. Prova igen när musiken hörs tydligare.','go',I.retry+' Försök igen')},
+ net(){return err(I.wifi,'Appen kunde inte nå Shazam. Kontrollera att telefonen har internet.','go',I.retry+' Försök igen')},
+ mic(){return err(I.mic,'Appen får inte använda mikrofonen. Slå på den för Tech Rabbit Remote i Inställningar på iPhone.','settings',I.ext+' Öppna Inställningar')},
+ hist(){const top=S.hist[0];return `${ring('hit',top?cov(top.c):bars(5,56),top?'cov':'')}
+  <div class="sh"><h2>Historik</h2>${S.hist.length?'<button data-a="clear">Rensa allt</button>':''}</div>
+  ${S.hist.length?S.hist.map(s=>`<div class="row" data-id="${s.id}"><div class="thumb" style="background:${COV[s.c]}"></div><div class="ti"><b>${s.t}</b><small>${s.a}</small></div>
+   <button class="ib" data-a="fav" data-id="${s.id}" aria-label="Favorit">${I.star(s.fav)}</button><button class="ib" data-a="del" data-id="${s.id}" aria-label="Ta bort">${I.trash}</button></div>`).join('')
+   :'<p class="t2" style="text-align:left">Inga låtar ännu. Låtar du känner igen hamnar här.</p>'}`},
+ perm(){const c=S.cur;return `${ring('hit',cov(c.c),'cov')}
+  <div class="t1">${c.t}</div><p class="t2" style="margin-bottom:8px">${c.a}</p><p class="msg" style="margin-top:0;font-size:16px;color:var(--mut)">Spara låtarna i en spellista i Apple Music.</p>
+  <button class="btn" data-a="allow">${I.note} Tillåt Apple Music</button>`},
+ pl(){if(!S.pl.length)return `${ring('idle',I.listn)}
+  <div class="t1" style="font-size:30px">Tech Rabbit</div><p class="msg" style="margin:6px 0 4px">Inga sparade låtar än.</p><p class="t2">Känn igen en låt för att börja fylla din spellista.</p>
+  <div class="stack"><button class="btn" data-a="go">${bars(5,20,P.on)} Känn igen låten</button><button class="btn sec" data-a="am">${I.ext} Öppna i Apple Music</button></div>`;
+  const c=S.playing||S.pl[0];return `${ring(S.playing&&!S.paused?'hit':'idle',c?cov(c.c):bars(5,56),c?'cov':'')}
+  <div class="t1" style="font-size:30px">Tech Rabbit</div><p class="t2">Apple Music · ${S.pl.length} låtar</p>
+  <button class="btn" data-a="playall">${I.play} Spela alla</button>
+  <div class="sh"><h2 style="font-size:20px">Sparade låtar</h2></div>
+  ${S.pl.map(s=>{const on=S.playing&&S.playing.id===s.id;return `<div class="row ${on?'now':''}"><div class="thumb" style="background:${COV[s.c]}"></div><div class="ti"><b>${s.t}</b><small>${s.a}</small></div>
+   <button class="ib" data-a="play" data-id="${s.id}" aria-label="Spela ${s.t}">${on&&!S.paused?bars(5,22,P.g,true):'<span style="color:'+P.ply+'">'+I.play+'</span>'}</button></div>`}).join('')}
+  <button class="link" data-a="sugg">${I.plus}<b>Förslag på liknande låtar</b><em>${S.sugg.filter(s=>!s.st).length} ›</em></button>
+  <div style="height:18px"></div><button class="btn sec" data-a="am">${I.ext} Öppna i Apple Music</button>`},
+ sugg(){const q=S.sugg.find(x=>!x.st);if(!q)return `${ring('idle',I.listn)}
+  <div class="t1">Inga fler förslag</div><p class="t2">${S.sugg.filter(x=>x.st===1).length} av ${S.sugg.length} lades till i Tech Rabbit.</p>
+  <button class="btn" data-a="pl">${I.list} Visa spellista</button>`;
+  return `${ring('hit',cov(q.c),'cov')}
+  <div class="t1">${q.t}</div><p class="t2" style="margin-bottom:6px">${q.a}</p><p class="t2" style="font-size:15px">Liknande låtar – du väljer en i taget</p>
+  <div class="stack"><button class="btn" data-a="syes" data-id="${q.id}">${I.plus} Lägg till</button><button class="btn out" data-a="sno" data-id="${q.id}">${I.x} Avböj</button></div>
+  <p class="t2" style="font-size:14px;margin-top:14px">Läggs bara till om du godkänner.</p>`},
+ nosub(){return `${ring('idle',I.note2)}
+  <div class="t1">Apple Music-prenumeration krävs</div><p class="msg" style="font-size:16px;margin:10px 6px 6px">För att spela och spara låtar behöver du en aktiv Apple Music-prenumeration.</p>
+  <p class="t2" style="font-size:15px">Du kan fortfarande känna igen låtar och se din historik.</p>
+  <div class="stack"><button class="btn" data-a="${S.prev||'hit'}">Tillbaka</button><button class="btn sec" data-a="am">Öppna i Apple Music</button></div>`},
+ lock(){const c=S.cur;return `<div class="lk"><div class="lkt">${I.lock}<b>21:40</b><span>Torsdag 3 december</span></div>
+  <button class="nt" data-a="notif"><div class="nh"><span class="ai">${bars(5,12,'#fff')}</span><span>TechRabbit Remote</span><em>nu</em></div>
+  <div class="nb"><div><b>Låt hittad</b><span>${c.t}</span><small>${c.a}</small></div><div class="thumb" style="background:${COV[c.c]};width:48px;height:48px"></div></div></button></div>`}
+};
+function err(icon,text,act,label){return `<div style="height:26px"></div>${ring('err',icon)}<p class="msg">${text}</p><div class="stack"><button class="btn" data-a="${act}">${label}</button>${act==='go'?toggle():''}</div>`}
+const BACK={hist:'idle',perm:'hit',pl:'idle',sugg:'pl'};const TITLE={sugg:'Förslag till Tech Rabbit'};
+const CHIPS=[['01','Vilande','idle'],['02','Lyssnar','listen'],['03','Identifierad','hit'],['04','Sparad','saved'],['05','Ingen träff','miss'],['06','Inget nät','net'],['07','Nekad mikrofon','mic'],['08','Historik','hist'],['09','Tillåt Apple Music','perm'],['10','Förslag','sugg'],['11','Fråga','ask'],['12','Spellista','pl'],['13','Tom spellista','empty'],['14','Ingen prenumeration','nosub'],['15','Låsskärmsnotis','lock']];
+function show(v){clearT();if(v==='ask'){S.listenMode=true;S.ask=true;v='idle'}if(v==='empty'){S.pl=[];S.playing=null;v='pl'}if(v==='nosub'&&S.v!=='nosub'&&S.v!=='lock')S.prev=S.v;S.v=v;
+ $('#scr').classList.toggle('lockon',v==='lock');$('#hd').innerHTML=head(v==='nosub'?S.prev:BACK[v],TITLE[v]);$('#v').innerHTML=V[v]();$('#v').scrollTop=0;
+ const p=S.playing;$('#mini').innerHTML=(p&&(v==='pl'||v==='sugg'))?`<div class="mini"><div class="thumb" style="background:${COV[p.c]};width:46px;height:46px"></div><div class="ti"><b>${p.t}</b><small>${p.a}</small></div><button class="ib" data-a="pp" aria-label="${S.paused?'Spela':'Pausa'}" style="color:${P.ply}">${S.paused?I.play:I.pause}</button><button class="ib" data-a="nx" aria-label="Nästa" style="color:${P.ply}">${I.next}</button></div>`:'';
+ const cur=S.ask?'ask':(v==='pl'&&!S.pl.length)?'empty':v;document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.v===cur));
+ animRing();
+ if(v==='listen')later(finish,3200);
+ if(v==='idle'&&S.listenMode&&!S.ask&&!S.snooze)later(()=>{S.ask=true;show('idle')},2600);
+}
+function finish(){const o=document.querySelector('input[name=o]:checked').value;
+ if(o==='hit'){const s=SONGS[S.next%SONGS.length];S.next++;S.cur=s;S.hist=[{...s,fav:(S.hist.find(h=>h.id===s.id)||{}).fav||false},...S.hist.filter(h=>h.id!==s.id)];show('hit')}
+ else show(o)}
+function go(){const o=document.querySelector('input[name=o]:checked').value;S.ask=false;if(o==='mic'){show('mic');return}show('listen')}
+$('#chips').innerHTML=CHIPS.map(([n,l,v])=>`<button class="chip" data-v="${v}"><span>${n}</span>${l}</button>`).join('');
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){S.ask=false;S.snooze=false;show(b.dataset.v)}});
+$('#scr').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=+b.dataset.id;
+ switch(a){
+  case 'go':case 'yes':go();break;
+  case 'cancel':show('idle');break;
+  case 'no':S.ask=false;S.snooze=true;show('idle');toast('Frågar igen om en stund');break;
+  case 'lm':S.listenMode=!S.listenMode;S.ask=false;S.snooze=false;if(S.v==='idle')show('idle');else{b.classList.toggle('on');b.setAttribute('aria-checked',S.listenMode)}break;
+  case 'am':toast('Öppnar Apple Music');break;
+  case 'add':if(!S.sub){show('nosub');break}if(!S.perm){show('perm');break}
+   if(!S.pl.some(s=>s.id===S.cur.id))S.pl.push(S.cur);show('saved');break;
+  case 'allow':S.perm=true;if(!S.pl.some(s=>s.id===S.cur.id))S.pl.push(S.cur);show('saved');break;
+  case 'notnow':show('hit');break;
+  case 'saved':show('saved');break;
+  case 'pl':show('pl');break;
+  case 'sugg':show('sugg');break;
+  case 'hist':show('hist');break;
+  case 'settings':toast('Öppnar Inställningar på iPhone');break;
+  case 'close':S.ask=false;show('idle');toast('Stänger, tillbaka till fjärren');break;
+  case 'clear':S.hist=[];show('hist');break;
+  case 'fav':{const h=S.hist.find(x=>x.id===id);h.fav=!h.fav;b.innerHTML=I.star(h.fav);break}
+  case 'del':{const r=b.closest('.row');r.style.opacity=0;r.style.transform='translateX(30px)';setTimeout(()=>{S.hist=S.hist.filter(x=>x.id!==id);show('hist')},220);break}
+  case 'playall':if(!S.sub){show('nosub');break}S.playing=S.pl[0];S.paused=false;show('pl');break;
+  case 'play':{if(!S.sub){show('nosub');break}const s=S.pl.find(x=>x.id===id);if(S.playing&&S.playing.id===id)S.paused=!S.paused;else{S.playing=s;S.paused=false}show('pl');break}
+  case 'pp':S.paused=!S.paused;show(S.v);break;
+  case 'nx':{const i=S.pl.findIndex(x=>x.id===S.playing.id);S.playing=S.pl[(i+1)%S.pl.length];S.paused=false;show(S.v);break}
+  case 'notif':S.cur=SONGS[0];show('hit');break;
+  case 'syes':{const s=S.sugg.find(x=>x.id===id);if(!S.sub){show('nosub');break}s.st=1;S.pl.push({id:s.id,t:s.t,a:s.a,c:s.c});show('sugg');break}
+  case 'sno':S.sugg.find(x=>x.id===id).st=-1;show('sugg');break;
+  default:if(V[a])show(a);
+ }
+});
+$('#sub').addEventListener('change',e=>{S.sub=e.target.checked});
+$('#theme').addEventListener('change',e=>{const v=e.target.value;$('#scr').classList.toggle('light',v==='light');P=PAL[v];mkI();show(S.v)});
+show('idle');
+}
+</script>
+</body>
+</html>
