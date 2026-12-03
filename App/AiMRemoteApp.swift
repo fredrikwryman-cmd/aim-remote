@@ -74,8 +74,14 @@ struct AiMRemoteApp: App {
                         .zIndex(3)
                 }
                 #endif
-                // Ligger kvar i hierarkin även när den är dold, så att
-                // webbvyn inuti kaninen inte laddas om vid varje återkomst.
+            }
+            // Kaninlagret ligger som overlay och inte som syskon i ZStack-en.
+            // En overlay mäts mot det den ligger över och kan aldrig ändra
+            // dess storlek; som syskon drog lagret i stället ut roten bredare
+            // än skärmen, så att fjärren ritades förstorad och beskuren.
+            // Lagret ligger kvar även när det är dolt, så att webbvyn inuti
+            // kaninen inte laddas om vid varje återkomst.
+            .overlay {
                 RabbitLockScreen(isLocked: rabbitLocked) {
                     let motion = UIAccessibility.isReduceMotionEnabled
                     withAnimation(.easeOut(duration: motion ? TRMotion.swap : TRMotion.push)) {
@@ -84,7 +90,6 @@ struct AiMRemoteApp: App {
                 }
                 .opacity(rabbitLocked ? 1 : 0)
                 .allowsHitTesting(rabbitLocked)
-                .zIndex(4)
             }
             .task {
                 // Återanslutningen startar direkt, oavsett startskärmen.

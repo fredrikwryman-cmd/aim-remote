@@ -3,7 +3,9 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// Add the two Swift files and TechRabbit-Original.html to the V2 app target only.
+/// Kaninen i 3D. Ligger i det stabila appmålet tillsammans med
+/// RabbitTiltDynamics.swift och resursen TechRabbit-Original.html. Inte i
+/// widgeten.
 @available(iOS 16.0, *)
 public struct TechRabbitTiltView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -142,7 +144,11 @@ private final class RabbitDriver: NSObject, WKNavigationDelegate {
         }
         let pose = dynamics.ingest(gravity: sample, screenOrientation: orientation.rawValue,
                                    delta: clock.targetTimestamp - clock.timestamp)
-        let value = SIMD4(pose.head.x, pose.head.y, pose.ears.x, pose.ears.y)
+        // Sidledsaxeln vänds här, på ett ställe: lutas telefonen åt höger ska
+        // kaninen titta åt vänster. Öronens eftersläpning i sidled följer med,
+        // annars drar de åt andra hållet än huvudet. Upp och ned är orört, och
+        // rörelsematematiken i RabbitTiltDynamics är orörd.
+        let value = SIMD4(-pose.head.x, pose.head.y, -pose.ears.x, pose.ears.y)
         let difference = value - lastPose
         guard !pending, max(abs(difference.x), abs(difference.y),
                             abs(difference.z), abs(difference.w)) > 0.0007 else { return }
