@@ -1,176 +1,35 @@
 import SwiftUI
+import CoreMotion
 
-/// Bakgrunden under Fjärr och Inställningar, och därmed bakom panelerna.
-/// Byggd i kod efter
-/// design/fran-claude-design/tech-rabbit-remote-leverans/bakgrund/BAKGRUND.md
-/// och jämförd med bakgrund-ljus.png / bakgrund-mork.png.
-///
-/// Fyra lager i ordning: bas, diagonal glanspanel, grön glöd och båge.
-/// Allt ritas i ett koordinatsystem på 390 × 844 pt och skalas proportionellt
-/// så att ytan fylls (aspect fill), centrerat. Går under statusfältet och
-/// hemindikatorn och rullar inte med innehållet.
-///
-/// Kaninskärmen använder inte den här vyn; den ritar vidare på
-/// `RemoteBackground`, som är oförändrad.
-@MainActor
-struct TRCanvasBackground: View {
-    @Environment(\.colorScheme) private var scheme
+// Fjärrens bakgrund, byggd i kod efter leveransen
+// design/fran-claude-design/tech-rabbit-remote-touch/:
+// direktiv/01-fjarr-morkt.md, 02-fjarr-ljust.md och tokens.json.
+//
+// Tre lager, underifrån och upp:
+//   1. basgradient            (linjär, olika riktning per tema)
+//   2. grön elliptisk glöd    (nere till höger)
+//   3. diagonalt glansband    (följer telefonens lutning)
+//
+// Allt ritas i ett 390 × 844-system och skalas med aspect fill, så
+// måtten i leveransen gäller rakt av på en iPhone 12 och proportionerligt
+// på andra storlekar. Kaninskärmen ritar vidare på RemoteBackground och
+// är orörd.
 
-    /// Ritytan som alla mått i BAKGRUND.md är angivna i.
-    private static let design = CGSize(width: 390, height: 844)
+// MARK: - Mått och färger ur tokens.json
 
-    var body: some View {
-        let spec = scheme == .dark ? Spec.dark : Spec.light
-        GeometryReader { geometry in
-            let size = geometry.size
-            // Aspect fill: skalan tas från den axel som behöver mest, så att
-            // ytan alltid täcks. Överskottet hamnar lika mycket på varje sida.
-            let scale = max(size.width / Self.design.width,
-                            size.height / Self.design.height)
-            let drawn = CGSize(width: Self.design.width * scale,
-                               height: Self.design.height * scale)
-            ZStack {
-                spec.base
-                layers(spec)
-                    .frame(width: Self.design.width, height: Self.design.height)
-                    .scaleEffect(scale, anchor: .center)
-                    .frame(width: drawn.width, height: drawn.height)
-            }
-            .frame(width: size.width, height: size.height)
-            .clipped()
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
+enum TRCanvas {
+    static let design = CGSize(width: 390, height: 844)
 
-    /// Lager 2 till 4, ritade i 390 × 844.
-    private func layers(_ spec: Spec) -> some View {
-        ZStack {
-            // 1. Bas.
-            LinearGradient(stops: spec.baseStops,
-                           startPoint: spec.baseStart, endPoint: spec.baseEnd)
-
-            // 2. Diagonal glanspanel: en triangel med egen toning.
-            Path { path in
-                path.move(to: .zero)
-                path.addLine(to: CGPoint(x: spec.sheenTopX, y: 0))
-                path.addLine(to: CGPoint(x: 0, y: spec.sheenLeftY))
-                path.closeSubpath()
-            }
-            .fill(LinearGradient(stops: spec.sheenStops,
-                                 startPoint: spec.sheenStart, endPoint: spec.sheenEnd))
-
-            // 3. Grön glöd: elliptisk, byggd som en rund toning som dras isär
-            // i höjdled kring sitt eget centrum.
-            RadialGradient(stops: spec.glowStops,
-                           center: .center, startRadius: 0, endRadius: spec.glowRadiusX)
-                .frame(width: spec.glowRadiusX * 2, height: spec.glowRadiusX * 2)
-                .scaleEffect(x: 1, y: spec.glowRadiusY / spec.glowRadiusX, anchor: .center)
-                .position(spec.glowCenter)
-
-            // 4. Bågen, med sin egen glödlinje under.
-            arc(spec)
-                .stroke(LinearGradient(stops: spec.arcStops,
-                                       startPoint: spec.arcStart, endPoint: spec.arcEnd),
-                        lineWidth: spec.arcGlowWidth)
-                .blur(radius: spec.arcGlowBlur)
-                .opacity(spec.arcGlowOpacity)
-            arc(spec)
-                .stroke(LinearGradient(stops: spec.arcStops,
-                                       startPoint: spec.arcStart, endPoint: spec.arcEnd),
-                        lineWidth: spec.arcWidth)
-        }
-    }
-
-    /// Kubisk kurva, samma som `M0 y0 C c1 c2 slut` i BAKGRUND.md.
-    private func arc(_ spec: Spec) -> Path {
-        var path = Path()
-        path.move(to: spec.arcFrom)
-        path.addCurve(to: spec.arcTo, control1: spec.arcControl1, control2: spec.arcControl2)
-        return path
-    }
-
-    /// Värdena ur BAKGRUND.md. Punkter som SwiftUI vill ha som UnitPoint
-    /// räknas om från 390 × 844.
-    private struct Spec {
-        var base: Color
+    struct Spec {
         var baseStops: [Gradient.Stop]
         var baseStart: UnitPoint
         var baseEnd: UnitPoint
-
-        var sheenTopX: CGFloat
-        var sheenLeftY: CGFloat
-        var sheenStops: [Gradient.Stop]
-        var sheenStart: UnitPoint
-        var sheenEnd: UnitPoint
-
-        var glowCenter: CGPoint
-        var glowRadiusX: CGFloat
-        var glowRadiusY: CGFloat
         var glowStops: [Gradient.Stop]
-
-        var arcFrom: CGPoint
-        var arcControl1: CGPoint
-        var arcControl2: CGPoint
-        var arcTo: CGPoint
-        var arcWidth: CGFloat
-        var arcStops: [Gradient.Stop]
-        var arcStart: UnitPoint
-        var arcEnd: UnitPoint
-        var arcGlowWidth: CGFloat
-        var arcGlowBlur: CGFloat
-        var arcGlowOpacity: Double
-
-        /// En punkt i 390 × 844 uttryckt som UnitPoint.
-        static func unit(_ x: CGFloat, _ y: CGFloat) -> UnitPoint {
-            UnitPoint(x: x / 390, y: y / 844)
-        }
-
-        static let light = Spec(
-            base: Color(hex: 0xEEF1F6),
-            baseStops: [
-                .init(color: Color(hex: 0xE0E5EE), location: 0),
-                .init(color: Color(hex: 0xEBEEF5), location: 0.45),
-                .init(color: Color(hex: 0xEEF1F6), location: 1)
-            ],
-            baseStart: unit(390, 0),
-            baseEnd: unit(0, 844),
-            sheenTopX: 291,
-            sheenLeftY: 430,
-            sheenStops: [
-                .init(color: Color(hex: 0xEFF1F6), location: 0),
-                .init(color: Color(hex: 0xF2F3F8), location: 1)
-            ],
-            sheenStart: unit(0, 0),
-            sheenEnd: unit(200, 200),
-            glowCenter: CGPoint(x: 405, y: 805),
-            glowRadiusX: 330,
-            glowRadiusY: 470,
-            glowStops: [
-                .init(color: Color(hex: 0x7EFCB2), location: 0),
-                .init(color: Color(hex: 0xA2FAC6, opacity: 0xF2 / 255), location: 0.3),
-                .init(color: Color(hex: 0xD2F8E0, opacity: 0xB3 / 255), location: 0.6),
-                .init(color: Color(hex: 0xE6F6EF, opacity: 0), location: 1)
-            ],
-            arcFrom: CGPoint(x: 0, y: 537),
-            arcControl1: CGPoint(x: 130, y: 548),
-            arcControl2: CGPoint(x: 300, y: 622),
-            arcTo: CGPoint(x: 390, y: 795),
-            arcWidth: 1.2,
-            arcStops: [
-                .init(color: Color(hex: 0xFFFFFF, opacity: 0xCC / 255), location: 0),
-                .init(color: Color(hex: 0xFFFFFF, opacity: 0xF2 / 255), location: 0.6),
-                .init(color: Color(hex: 0xFFFFFF, opacity: 0xB3 / 255), location: 1)
-            ],
-            arcStart: unit(0, 537),
-            arcEnd: unit(390, 795),
-            arcGlowWidth: 5,
-            arcGlowBlur: 3,
-            arcGlowOpacity: 0.6
-        )
+        var glowCenter: CGPoint
+        var glowRadius: CGSize
+        var shinePeak: Double
 
         static let dark = Spec(
-            base: Color(hex: 0x0B1319),
             baseStops: [
                 .init(color: Color(hex: 0x0E161A), location: 0),
                 .init(color: Color(hex: 0x0B1319), location: 0.5),
@@ -178,39 +37,251 @@ struct TRCanvasBackground: View {
             ],
             baseStart: .top,
             baseEnd: .bottom,
-            sheenTopX: 263,
-            sheenLeftY: 411,
-            sheenStops: [
-                .init(color: Color(hex: 0x181D21), location: 0),
-                .init(color: Color(hex: 0x2E3337), location: 0.55),
-                .init(color: Color(hex: 0x404446), location: 1)
-            ],
-            sheenStart: unit(0, 300),
-            sheenEnd: unit(230, 40),
-            glowCenter: CGPoint(x: 410, y: 770),
-            glowRadiusX: 380,
-            glowRadiusY: 430,
             glowStops: [
-                .init(color: Color(hex: 0x06A63A), location: 0),
-                .init(color: Color(hex: 0x047A2D, opacity: 0xD9 / 255), location: 0.3),
-                .init(color: Color(hex: 0x04401F, opacity: 0x80 / 255), location: 0.65),
+                .init(color: Color(hex: 0x0BC046), location: 0),
+                .init(color: Color(hex: 0x07962F, opacity: 0.92), location: 0.35),
+                .init(color: Color(hex: 0x05592A, opacity: 0.62), location: 0.7),
                 .init(color: Color(hex: 0x04401F, opacity: 0), location: 1)
             ],
-            arcFrom: CGPoint(x: 0, y: 529),
-            arcControl1: CGPoint(x: 130, y: 540),
-            arcControl2: CGPoint(x: 300, y: 612),
-            arcTo: CGPoint(x: 390, y: 770),
-            arcWidth: 1.0,
-            arcStops: [
-                .init(color: Color(hex: 0xFFFFFF, opacity: 0x59 / 255), location: 0),
-                .init(color: Color(hex: 0xE6F2EE, opacity: 0xB3 / 255), location: 0.5),
-                .init(color: Color(hex: 0x46FF7A, opacity: 0xE6 / 255), location: 1)
-            ],
-            arcStart: unit(0, 529),
-            arcEnd: unit(390, 770),
-            arcGlowWidth: 6,
-            arcGlowBlur: 4,
-            arcGlowOpacity: 0.45
+            glowCenter: CGPoint(x: 420, y: 720),
+            glowRadius: CGSize(width: 520, height: 620),
+            shinePeak: 0.40
         )
+
+        static let light = Spec(
+            baseStops: [
+                .init(color: Color(hex: 0xE0E5EE), location: 0),
+                .init(color: Color(hex: 0xEBEEF5), location: 0.45),
+                .init(color: Color(hex: 0xEEF1F6), location: 1)
+            ],
+            // Uppe till höger mot nere till vänster: (390,0) → (0,844).
+            baseStart: UnitPoint(x: 1, y: 0),
+            baseEnd: UnitPoint(x: 0, y: 1),
+            glowStops: [
+                .init(color: Color(hex: 0x12C94E), location: 0),
+                .init(color: Color(hex: 0x2FD966, opacity: 0.88), location: 0.35),
+                .init(color: Color(hex: 0x8FE8AE, opacity: 0.6), location: 0.7),
+                .init(color: Color(hex: 0xE6F6EF, opacity: 0), location: 1)
+            ],
+            glowCenter: CGPoint(x: 415, y: 760),
+            glowRadius: CGSize(width: 480, height: 640),
+            shinePeak: 0.85
+        )
+
+        static func of(_ scheme: ColorScheme) -> Spec {
+            scheme == .dark ? .dark : .light
+        }
+    }
+
+    /// Ytan glöden ritas i, så ellipsen får plats utanför skärmen.
+    static let glowFrame = CGRect(x: -200, y: -200, width: 800, height: 1244)
+
+    // Glansbandet.
+    enum Shine {
+        static let angle: Double = 32.6
+        static let center = CGPoint(x: 195, y: 422)
+        static let width: CGFloat = 520
+        static let length: CGFloat = 3200
+        static let blur: CGFloat = 9
+
+        /// Tvärgradienten över bandets bredd. Skarp framkant.
+        static let cross: [Gradient.Stop] = [
+            .init(color: .white.opacity(0), location: 0),
+            .init(color: .white.opacity(0.55), location: 0.07),
+            .init(color: .white.opacity(1), location: 0.12),
+            .init(color: .white.opacity(0.72), location: 0.22),
+            .init(color: .white.opacity(0.38), location: 0.4),
+            .init(color: .white.opacity(0.14), location: 0.65),
+            .init(color: .white.opacity(0.04), location: 0.85),
+            .init(color: .white.opacity(0), location: 1)
+        ]
+
+        /// Längdmasken gäller −900 till 900 pt längs bandet. Resten av de
+        /// 3200 punkterna är genomskinliga, därför räknas stoppen om till
+        /// sin plats i hela längden.
+        static let maskFrom: CGFloat = -900
+        static let maskTo: CGFloat = 900
+        static let maskStops: [(CGFloat, Double)] = [
+            (0, 0), (0.3, 0.3), (0.5, 1), (0.7, 0.3), (1, 0)
+        ]
+
+        static var maskGradient: [Gradient.Stop] {
+            let span = (maskTo - maskFrom) / length            // 1800/3200
+            let start = (length / 2 + maskFrom) / length       // 0.21875
+            var out: [Gradient.Stop] = [.init(color: .white.opacity(0), location: 0)]
+            for (pos, op) in maskStops {
+                out.append(.init(color: .white.opacity(op),
+                                 location: start + pos * span))
+            }
+            out.append(.init(color: .white.opacity(0), location: 1))
+            return out
+        }
+    }
+}
+
+// MARK: - Lutningen
+
+/// Ren matematik, utan Core Motion. Baslinjen glider mot nuläget med
+/// 0,004 per bildruta, fullt utslag vid 25°, utjämning 0,12 per bildruta.
+struct TRShineDynamics {
+    static let drift: Double = 0.004
+    static let fullDegrees: Double = 25
+    static let smoothing: Double = 0.12
+
+    private var baseline: SIMD2<Double>?
+    private var value = SIMD2<Double>.zero
+
+    /// Tar emot tyngdkraften och svarar med lutningen i −1…1 per axel.
+    mutating func ingest(gravity g: SIMD3<Double>) -> SIMD2<Double> {
+        guard g.x.isFinite, g.y.isFinite, g.z.isFinite,
+              (g.x * g.x + g.y * g.y + g.z * g.z) > 0.1 else { return value }
+        let angle = SIMD2(atan2(g.x, (g.y * g.y + g.z * g.z).squareRoot()),
+                          atan2(g.z, -g.y))
+        if baseline == nil { baseline = angle }
+        var zero = baseline ?? angle
+        let full = Self.fullDegrees * .pi / 180
+        func wrapped(_ v: Double) -> Double { atan2(sin(v), cos(v)) }
+        let target = SIMD2(min(1, max(-1, wrapped(angle.x - zero.x) / full)),
+                           min(1, max(-1, wrapped(angle.y - zero.y) / full)))
+        value += (target - value) * Self.smoothing
+        zero += SIMD2(wrapped(angle.x - zero.x), wrapped(angle.y - zero.y)) * Self.drift
+        baseline = zero
+        return value
+    }
+
+    /// Bandets mitt i 390 × 844-systemet, båda axlarna inverterade.
+    static func position(_ tilt: SIMD2<Double>) -> CGPoint {
+        CGPoint(x: TRCanvas.Shine.center.x - CGFloat(tilt.x) * 300,
+                y: TRCanvas.Shine.center.y - CGFloat(tilt.y) * 460)
+    }
+
+    /// Opaciteten faller med avståndet från vilopunkten.
+    static func fade(at p: CGPoint) -> Double {
+        let dx = (p.x - TRCanvas.Shine.center.x) / 1.15
+        let dy = (p.y - TRCanvas.Shine.center.y) / 1.6
+        let d = Double((dx * dx + dy * dy).squareRoot())
+        return pow(cos(min(1, d / 360) * .pi / 2), 1.2)
+    }
+}
+
+/// Läser lutningen och driver bandet. Sensorn startas bara när fjärren
+/// syns och appen är aktiv, och stoppas annars.
+@MainActor
+final class TRShineMotion: ObservableObject {
+    @Published private(set) var position = TRCanvas.Shine.center
+    @Published private(set) var fade: Double = 1
+
+    private let motion = CMMotionManager()
+    private var link: CADisplayLink?
+    private var dynamics = TRShineDynamics()
+
+    func start() {
+        guard link == nil, motion.isDeviceMotionAvailable else { return }
+        motion.deviceMotionUpdateInterval = 1.0 / 60
+        motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
+        let l = CADisplayLink(target: self, selector: #selector(step))
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        motion.stopDeviceMotionUpdates()
+    }
+
+    @objc private func step() {
+        guard let g = motion.deviceMotion?.gravity else { return }
+        let tilt = dynamics.ingest(gravity: SIMD3(g.x, g.y, g.z))
+        let p = TRShineDynamics.position(tilt)
+        position = p
+        fade = TRShineDynamics.fade(at: p)
+    }
+}
+
+// MARK: - Vyn
+
+struct TRCanvasBackground: View {
+    /// Sant bara när fjärren syns och appen är aktiv.
+    var motionActive: Bool = true
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var motion = TRShineMotion()
+
+    private var running: Bool { motionActive && scenePhase == .active && !reduceMotion }
+
+    var body: some View {
+        let spec = TRCanvas.Spec.of(scheme)
+        GeometryReader { geo in
+            let size = geo.size
+            // Aspect fill: måtten i leveransen gäller i 390 × 844 och
+            // skalas upp till skärmen, centrerat och klippt.
+            let k = max(size.width / TRCanvas.design.width,
+                        size.height / TRCanvas.design.height)
+            let dx = (size.width - TRCanvas.design.width * k) / 2
+            let dy = (size.height - TRCanvas.design.height * k) / 2
+
+            ZStack(alignment: .topLeading) {
+                LinearGradient(stops: spec.baseStops,
+                               startPoint: spec.baseStart, endPoint: spec.baseEnd)
+                    .frame(width: TRCanvas.design.width, height: TRCanvas.design.height)
+
+                glow(spec)
+                shine(spec)
+            }
+            .frame(width: TRCanvas.design.width, height: TRCanvas.design.height,
+                   alignment: .topLeading)
+            .scaleEffect(k, anchor: .topLeading)
+            .offset(x: dx, y: dy)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .onAppear { if running { motion.start() } }
+        .onDisappear { motion.stop() }
+        .onChange(of: running) { on in on ? motion.start() : motion.stop() }
+    }
+
+    /// Den gröna glöden. Elliptisk: en rund radiell gradient som dras isär
+    /// i höjdled kring sitt eget centrum.
+    private func glow(_ spec: TRCanvas.Spec) -> some View {
+        let f = TRCanvas.glowFrame
+        let r = spec.glowRadius
+        return RadialGradient(stops: spec.glowStops,
+                              center: UnitPoint(
+                                x: (spec.glowCenter.x - f.minX) / f.width,
+                                y: (spec.glowCenter.y - f.minY) / f.height),
+                              startRadius: 0, endRadius: r.width)
+            .frame(width: f.width, height: f.height)
+            .scaleEffect(x: 1, y: r.height / r.width,
+                         anchor: UnitPoint(
+                            x: (spec.glowCenter.x - f.minX) / f.width,
+                            y: (spec.glowCenter.y - f.minY) / f.height))
+            .offset(x: f.minX, y: f.minY)
+    }
+
+    /// Glansbandet. Ritas en gång och flyttas sedan med offset och
+    /// opacitet, så varje bildruta bara blir en förflyttning.
+    private func shine(_ spec: TRCanvas.Spec) -> some View {
+        let s = TRCanvas.Shine
+        let p = reduceMotion ? s.center : motion.position
+        let fade = reduceMotion ? 1 : motion.fade
+        return Rectangle()
+            .fill(LinearGradient(stops: s.cross,
+                                 startPoint: .leading, endPoint: .trailing))
+            .frame(width: s.width, height: s.length)
+            .mask(
+                LinearGradient(stops: TRCanvas.Shine.maskGradient,
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(width: s.width, height: s.length)
+            )
+            .blur(radius: s.blur)
+            .rotationEffect(.degrees(s.angle))
+            .frame(width: TRCanvas.design.width, height: TRCanvas.design.height)
+            .offset(x: p.x - s.center.x, y: p.y - s.center.y)
+            .opacity(spec.shinePeak * fade)
     }
 }

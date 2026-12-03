@@ -30,9 +30,34 @@ struct RemoteScreen: View {
         var dpadRow: CGFloat
         var mediaHeight: CGFloat
         var rockerHeight: CGFloat
-        var rockerPress: CGFloat { TR.D.Size.rockerPress.height }
+        var rockerPress: CGFloat
+        var rockerRadius: CGFloat
+        var keyRadius: CGFloat
+        var dpadRadius: CGFloat
+        var mediaRadius: CGFloat
+        var dpadRowGap: CGFloat
+        var statusHeight: CGFloat
+        var statusTop: CGFloat
+        var keysTop: CGFloat
+        var keysPadTop: CGFloat
+        var ghost: CGSize
+        var tvHit: CGSize
+        /// Ikonernas ritade storlek. Leveransen anger dem i punkter och
+        /// vektorerna har 24 × 24 viewBox, så ramen är storleken rakt av.
+        var keyIcon: CGFloat
+        var muteIcon: CGFloat
+        var keyboardIcon: CGFloat
+        var dpadIcon: CGFloat
+        var mediaIcon: CGFloat
+        var ghostIcon: CGFloat
+        var rockerIcon: CGFloat
+        var tvIcon: CGFloat
+        var rockerLabel: SwiftUI.Font
+        var okFont: SwiftUI.Font
+        var numericFont: SwiftUI.Font
+        var statusFont: SwiftUI.Font
 
-        /// Måtten rakt ur designens byggdirektiv 01.
+        /// Måtten rakt ur byggdirektivens tabeller för 390 × 844.
         static let regular = Metrics(
             headerHeight: TR.D.Space.headerHeight,       // 52
             power: TR.D.Size.power,                      // 55
@@ -41,22 +66,56 @@ struct RemoteScreen: View {
             smallKeyGap: TR.D.Space.smallKeyGap,         // 29
             dpadRow: TR.D.Space.dpadRow,                 // 86
             mediaHeight: TR.D.Size.media.height,         // 49
-            rockerHeight: TR.D.Size.rocker.height        // 133
+            rockerHeight: TR.D.Size.rocker.height,       // 133
+            rockerPress: TR.D.Size.rockerPress.height,   // 52
+            rockerRadius: TR.D.Radius.rocker,            // 38
+            keyRadius: TR.D.Radius.smallKey,             // 24
+            dpadRadius: TR.D.Radius.dpad,                // 26
+            mediaRadius: TR.D.Radius.media,              // 25
+            dpadRowGap: TR.D.Space.dpadRowGap,           // 12
+            statusHeight: TR.D.Space.statusHeight,       // 34
+            statusTop: TR.D.Space.statusTop,             // 8
+            keysTop: TR.D.Space.keysTop,                 // 11
+            keysPadTop: TR.D.Space.keysPadTop,           // 20
+            ghost: TR.D.Size.ghostHit,                   // 60 × 60
+            tvHit: TR.D.Size.tvHit,                      // 48 × 44
+            keyIcon: 30, muteIcon: 29, keyboardIcon: 32,
+            dpadIcon: 30, mediaIcon: 30, ghostIcon: 33, rockerIcon: 30, tvIcon: 34,
+            rockerLabel: TR.D.Font.rockerLabel,
+            okFont: TR.D.Font.ok,
+            numericFont: TR.D.Font.numeric,
+            statusFont: TR.D.Font.status
         )
 
         /// Hela skärmens höjd under 700 pt, t.ex. iPhone SE 375 × 667.
-        /// Vippan är de två små knapparna plus deras luft plus de 10 pt som
-        /// skiljer i facit (133 mot 47 + 29 + 47 = 123); byggdirektivet ger
-        /// inget eget mått för vippan på små skärmar.
+        /// Tabellen "Kompakt läge" i byggdirektiven.
         static let compact = Metrics(
             headerHeight: 48,
             power: 48,
             sectionGap: 12,
             smallKeyHeight: 44,
-            smallKeyGap: 16,
+            smallKeyGap: 24,
             dpadRow: 64,
             mediaHeight: 44,
-            rockerHeight: 44 * 2 + 16 + 10               // 114
+            rockerHeight: 112,
+            rockerPress: 44,
+            rockerRadius: 34,
+            keyRadius: 22,
+            dpadRadius: 22,
+            mediaRadius: 22,
+            dpadRowGap: 8,
+            statusHeight: 30,
+            statusTop: 6,
+            keysTop: 8,
+            keysPadTop: 12,
+            ghost: CGSize(width: 60, height: 52),
+            tvHit: CGSize(width: 44, height: 40),
+            keyIcon: 22, muteIcon: 22, keyboardIcon: 22,
+            dpadIcon: 24, mediaIcon: 20, ghostIcon: 24, rockerIcon: 22, tvIcon: 26,
+            rockerLabel: .system(size: 13, weight: .bold),
+            okFont: .system(size: 20, weight: .bold),
+            numericFont: .system(size: 26, weight: .regular),
+            statusFont: .system(size: 15, weight: .regular)
         )
     }
 
@@ -94,17 +153,32 @@ struct RemoteScreen: View {
             let keysWidth = min(TR.D.Space.keysWidth, size.width)
             VStack(spacing: 0) {
                 header(m)
-                status(m).padding(.top, TR.D.Space.statusTop)
+                status(m).padding(.top, m.statusTop)
                 keys(m)
                     .frame(width: keysWidth)
-                    .padding(.top, TR.D.Space.keysTop)
+                    .padding(.top, m.keysTop)
                 // Allt som blir över hamnar under mediaraden. Ingen luft
                 // ovanför blocket och ingen vertikal centrering.
                 Spacer(minLength: 0)
             }
-            .padding(.top, max(0, Self.headerTopFromScreen - Screen.topInset))
+            // Rubrikradens överkant 59 pt från skärmens överkant. Innehållet
+            // börjar vid den säkra ytans kant, så skillnaden läggs till här.
+            // I kompakt läge ligger den i stället 8 pt under säkra ytan.
+            .padding(.top, m.headerHeight == Metrics.compact.headerHeight
+                     ? 8 : max(0, Self.headerTopFromScreen - Screen.topInset))
             .frame(width: size.width, height: size.height, alignment: .top)
         }
+    }
+
+    /// Leveransens egna ikoner. De ligger som vektorer i tillgångarna med
+    /// 24 × 24 viewBox, så ramen är ikonens storlek i punkter rakt av.
+    /// Färgen kommer från knappen de sitter i.
+    static func icon(_ name: String, _ size: CGFloat) -> some View {
+        Image(name)
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
     }
 
     // MARK: - Header
@@ -140,10 +214,9 @@ struct RemoteScreen: View {
             Button {
                 openPanel(.chooseTV)
             } label: {
-                Image(systemName: "tv")
-                    .font(.system(size: 26, weight: .regular))
+                Self.icon("tv", m.tvIcon)
                     .foregroundStyle(p.icon)
-                    .frame(width: TR.D.Size.tvHit.width, height: TR.D.Size.tvHit.height)
+                    .frame(width: m.tvHit.width, height: m.tvHit.height)
                     .contentShape(Rectangle())
             }
             .buttonStyle(TRPressStyle())
@@ -166,7 +239,7 @@ struct RemoteScreen: View {
                     .fill(dotColor(p))
                     .frame(width: TR.D.Size.statusDot, height: TR.D.Size.statusDot)
                 Text(state.text)
-                    .font(connected ? TR.D.Font.status : TR.D.Font.statusOff)
+                    .font(connected ? m.statusFont : TR.D.Font.statusOff)
                     .tracking(connected ? TR.D.Font.statusTracking : 0)
                     .trLabelScaling()
                     .lineLimit(1)
@@ -191,7 +264,7 @@ struct RemoteScreen: View {
         }
         .padding(.leading, TR.D.Space.statusLeading)
         .padding(.trailing, TR.D.Space.statusTrailing)
-        .frame(height: TR.D.Space.statusHeight)
+        .frame(height: m.statusHeight)
         .animation(.easeInOut(duration: TRMotion.swap), value: state)
     }
 
@@ -235,7 +308,7 @@ struct RemoteScreen: View {
             dpad(m)
             media(m)
         }
-        .padding(.top, TR.D.Space.keysPadTop)
+        .padding(.top, m.keysPadTop)
         .padding(.horizontal, TR.D.Space.keysPadSides)
     }
 
@@ -245,29 +318,30 @@ struct RemoteScreen: View {
             TouchRocker(title: "Kanal", upLabel: "Nästa kanal",
                         downLabel: "Föregående kanal",
                         width: TR.D.Space.topGridColumn, height: m.rockerHeight,
-                        pressHeight: m.rockerPress,
+                        pressHeight: m.rockerPress, radius: m.rockerRadius,
+                        labelFont: m.rockerLabel, iconSize: m.rockerIcon,
                         up: { connection.press(.channelUp) },
                         down: { connection.press(.channelDown) })
                 .disabled(!connection.ready)
 
             VStack(spacing: m.smallKeyGap) {
-                smallKey("list.bullet.rectangle", 30, "Öppna menyn", m) {
+                smallKey("lista", m.keyIcon, "Öppna menyn", m) {
                     connection.press(.guide)
                 }
                 .disabled(!connection.ready)
-                smallKey("gearshape", 30, "TV:ns inställningar", m) {
+                smallKey("kugghjul", m.keyIcon, "TV:ns inställningar", m) {
                     connection.press(.settings)
                 }
                 .disabled(!connection.ready)
             }
 
             VStack(spacing: m.smallKeyGap) {
-                smallKey("speaker.slash", 29, "Stäng av ljudet", m) {
+                smallKey("ljud-av", m.muteIcon, "Stäng av ljudet", m) {
                     connection.press(.mute)
                 }
                 .disabled(!connection.ready)
                 // Tangentbordet öppnar en panel i appen och behöver ingen TV.
-                smallKey("keyboard", 32, "Öppna tangentbord", m) {
+                smallKey("tangentbord", m.keyboardIcon, "Öppna tangentbord", m) {
                     openPanel(.keyboard)
                 }
                 .panelSource(.keyboard)
@@ -276,7 +350,8 @@ struct RemoteScreen: View {
             TouchRocker(title: "Volym", upLabel: "Höj volymen",
                         downLabel: "Sänk volymen",
                         width: TR.D.Space.topGridColumn, height: m.rockerHeight,
-                        pressHeight: m.rockerPress,
+                        pressHeight: m.rockerPress, radius: m.rockerRadius,
+                        labelFont: m.rockerLabel, iconSize: m.rockerIcon,
                         up: { connection.press(.volumeUp) },
                         down: { connection.press(.volumeDown) })
                 .disabled(!connection.ready)
@@ -286,22 +361,33 @@ struct RemoteScreen: View {
 
     // Sektion 2: styrkorset.
     private func dpad(_ m: Metrics) -> some View {
-        VStack(spacing: TR.D.Space.dpadRowGap) {
+        VStack(spacing: m.dpadRowGap) {
             HStack(spacing: TR.D.Space.dpadColumnGap) {
-                TouchGhost(action: { openPanel(.numbers) }) {
+                TouchGhost(width: TR.D.Size.numericHit.width,
+                           height: m.ghost.height,
+                           action: { openPanel(.numbers) }) {
                     Text("123")
-                        .font(TR.D.Font.numeric)
+                        .font(m.numericFont)
                         .tracking(TR.D.Font.numericTracking)
                 }
                 .accessibilityLabel("Sifferknappar")
                 .panelSource(.numbers)
 
-                dpadKey("chevron.up", "Upp", m) { connection.press(.up) }
+                dpadKey("chevron-upp-styrkors", "Upp", m) { connection.press(.up) }
                     .disabled(!connection.ready)
 
-                TouchGhost(action: { Task { await connection.toggleVoice() } }) {
-                    Image(systemName: connection.recording ? "stop.fill" : "mic")
-                        .font(.system(size: 24, weight: .regular))
+                TouchGhost(width: m.ghost.width, height: m.ghost.height,
+                           action: { Task { await connection.toggleVoice() } }) {
+                    // Leveransen har ingen bild för inspelningsläget, så
+                    // den kvadraten är kvar som SF Symbol.
+                    Group {
+                        if connection.recording {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 26, weight: .regular))
+                        } else {
+                            Self.icon("mikrofon", m.ghostIcon)
+                        }
+                    }
                         .foregroundStyle(connection.recording
                                          ? TR.D.Palette.of(scheme).danger
                                          : TR.D.Palette.of(scheme).icon)
@@ -310,32 +396,34 @@ struct RemoteScreen: View {
                 .disabled(!connection.ready)
             }
             HStack(spacing: TR.D.Space.dpadColumnGap) {
-                dpadKey("chevron.left", "Vänster", m) { connection.press(.left) }
+                dpadKey("chevron-vanster-styrkors", "Vänster", m) { connection.press(.left) }
                     .disabled(!connection.ready)
                 TouchKey(width: TR.D.Space.dpadColumn, height: m.dpadRow,
-                         radius: TR.D.Radius.dpad,
+                         radius: m.dpadRadius,
                          action: { connection.press(.ok) }) {
                     Text("OK")
-                        .font(TR.D.Font.ok)
+                        .font(m.okFont)
                         .tracking(TR.D.Font.okTracking)
                 }
                 .accessibilityLabel("Bekräfta")
                 .disabled(!connection.ready)
-                dpadKey("chevron.right", "Höger", m) { connection.press(.right) }
+                dpadKey("chevron-hoger-styrkors", "Höger", m) { connection.press(.right) }
                     .disabled(!connection.ready)
             }
             HStack(spacing: TR.D.Space.dpadColumnGap) {
-                TouchGhost(action: { connection.press(.back) }) {
-                    Image(systemName: "arrow.left").font(.system(size: 26, weight: .regular))
+                TouchGhost(width: m.ghost.width, height: m.ghost.height,
+                           action: { connection.press(.back) }) {
+                    Self.icon("tillbaka", m.ghostIcon)
                 }
                 .accessibilityLabel("Gå tillbaka")
                 .disabled(!connection.ready)
 
-                dpadKey("chevron.down", "Ned", m) { connection.press(.down) }
+                dpadKey("chevron-ned-styrkors", "Ned", m) { connection.press(.down) }
                     .disabled(!connection.ready)
 
-                TouchGhost(action: { connection.press(.home) }) {
-                    Image(systemName: "house").font(.system(size: 26, weight: .regular))
+                TouchGhost(width: m.ghost.width, height: m.ghost.height,
+                           action: { connection.press(.home) }) {
+                    Self.icon("hem", m.ghostIcon)
                 }
                 .accessibilityLabel("Till startsidan")
                 .disabled(!connection.ready)
@@ -349,10 +437,10 @@ struct RemoteScreen: View {
             // "Spola bakåt" ligger kvar, se rapporten: designen vill kalla
             // den "Föregående", men ett befintligt test letar upp knappen på
             // den gamla etiketten.
-            mediaKey("backward", "Spola bakåt", m) { connection.press(.rewind) }
-            mediaKey("play", "Spela", m) { connection.press(.play) }
-            mediaKey("pause", "Pausa", m, bold: true) { connection.press(.pause) }
-            mediaKey("forward", "Nästa", m) { connection.press(.fastForward) }
+            mediaKey("foregaende", "Spola bakåt", m) { connection.press(.rewind) }
+            mediaKey("spela", "Spela", m) { connection.press(.play) }
+            mediaKey("pausa", "Pausa", m) { connection.press(.pause) }
+            mediaKey("nasta", "Nästa", m) { connection.press(.fastForward) }
         }
         .disabled(!connection.ready)
     }
@@ -362,9 +450,9 @@ struct RemoteScreen: View {
     private func smallKey(_ icon: String, _ size: CGFloat, _ label: String, _ m: Metrics,
                           action: @escaping () -> Void) -> some View {
         TouchKey(width: TR.D.Size.smallKey.width, height: m.smallKeyHeight,
-                 radius: min(TR.D.Radius.smallKey, m.smallKeyHeight / 2),
+                 radius: min(m.keyRadius, m.smallKeyHeight / 2),
                  action: action) {
-            Image(systemName: icon).font(.system(size: size * 0.74, weight: .semibold))
+            Self.icon(icon, size)
         }
         .accessibilityLabel(label)
     }
@@ -372,20 +460,18 @@ struct RemoteScreen: View {
     private func dpadKey(_ icon: String, _ label: String, _ m: Metrics,
                          action: @escaping () -> Void) -> some View {
         TouchKey(width: TR.D.Space.dpadColumn, height: m.dpadRow,
-                 radius: TR.D.Radius.dpad, repeats: true, action: action) {
-            Image(systemName: icon).font(.system(size: 22, weight: .bold))
+                 radius: m.dpadRadius, repeats: true, action: action) {
+            Self.icon(icon, m.dpadIcon)
         }
         .accessibilityLabel(label)
     }
 
     private func mediaKey(_ icon: String, _ label: String, _ m: Metrics,
-                          bold: Bool = false,
                           action: @escaping () -> Void) -> some View {
         TouchKey(width: TR.D.Size.media.width, height: m.mediaHeight,
-                 radius: min(TR.D.Radius.media, m.mediaHeight / 2),
+                 radius: min(m.mediaRadius, m.mediaHeight / 2),
                  action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 22, weight: bold ? .bold : .semibold))
+            Self.icon(icon, m.mediaIcon)
         }
         .accessibilityLabel(label)
     }

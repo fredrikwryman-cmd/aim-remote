@@ -61,7 +61,11 @@ struct RemoteRoot: View {
         //
         // Den nya bakgrunden ligger under både Fjärr och Inställningar, och
         // därmed bakom panelerna. Kaninskärmen använder den inte.
-        .background(TRCanvasBackground())
+        //
+        // Lutningssensorn bakom glansbandet går bara när fjärren syns och
+        // ingen panel ligger över den; bakgrunden stoppar den själv när
+        // appen inte är aktiv eller Minska rörelse är på.
+        .background(TRCanvasBackground(motionActive: tab == .remote && panel == nil))
         .tint(TR.Colors.of(scheme).accentText)
         // Panelen växer ur den knapp som öppnade den. Knapparna märks med
         // panelSource(_:), och deras läge läses här.

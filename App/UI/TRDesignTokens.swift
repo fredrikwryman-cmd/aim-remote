@@ -30,6 +30,7 @@ extension TR {
             var accent: Color
             var accentText: Color
             var tabActive: Color
+            var tabIconActive: Color
             var tabInactive: Color
             var powerIcon: Color
             var danger: Color
@@ -62,6 +63,7 @@ extension TR {
                 accent: Color(hex: 0x1FB24E),
                 accentText: Color(hex: 0x1E9E46),
                 tabActive: Color(hex: 0x157535),
+                tabIconActive: Color(hex: 0x1FB24E),
                 tabInactive: Color(hex: 0x646C75),
                 powerIcon: Color(hex: 0xE8323A),
                 danger: Color(hex: 0xE8323A),
@@ -95,6 +97,7 @@ extension TR {
                 accent: Color(hex: 0x2BE36F),
                 accentText: Color(hex: 0x3EE57C),
                 tabActive: Color(hex: 0x3EE57C),
+                tabIconActive: Color(hex: 0x2BE36F),
                 tabInactive: Color(hex: 0x9AA5AE),
                 powerIcon: Color(hex: 0xF0284F),
                 danger: Color(hex: 0xF0284F),
@@ -150,7 +153,7 @@ extension TR {
             static let power: CGFloat = 27.5
             static let connectDark: CGFloat = 15
             static let connectLight: CGFloat = 17
-            static let tabUnderline: CGFloat = 1.5
+            static let tabUnderline: CGFloat = 2
         }
 
         // MARK: - Mått
@@ -167,7 +170,10 @@ extension TR {
             static let connectDark = CGSize(width: 76, height: 30)
             static let connectLight = CGSize(width: 80, height: 34)
             static let statusDot: CGFloat = 7
-            static let tabUnderline = CGSize(width: 40, height: 3)
+            static let tabUnderline = CGSize(width: 50, height: 4)
+            static let tabGlyph: CGFloat = 35
+            /// "123" har en bredare tryckyta än de runda ikonknapparna.
+            static let numericHit = CGSize(width: 72, height: 60)
             static let minHit: CGFloat = 44
         }
 
@@ -200,17 +206,24 @@ extension TR {
             static let smallKeyGap: CGFloat = 29
 
             static let dpadColumn: CGFloat = 89
-            static let dpadColumnGap: CGFloat = 30.5
+            static let dpadColumnGap: CGFloat = 12
             static let dpadRow: CGFloat = 86
             static let dpadRowGap: CGFloat = 12
 
             static let mediaGap: CGFloat = 11
 
-            static let tabBarHeight: CGFloat = 66
+            // Flikraden är 25 % större än förut. Y-värdena i byggdirektivets
+            // tabell styr: ikonens överkant 733, etikettens 772, strecket
+            // 801, radens överkant 728 och underkant 810. Därav 5 upptill,
+            // 4 mellan ikon och etikett och 9 mellan etikett och streck.
+            // Direktivets löptext säger 5 pt under etiketten; tabellens
+            // y-värde ger 9, och tabellen gäller. Se rapporten.
+            static let tabBarHeight: CGFloat = 82
             static let tabLeading: CGFloat = 12
             static let tabTrailing: CGFloat = 10
-            static let tabGlyphToText: CGFloat = 3
-            static let tabTextToUnderline: CGFloat = 4
+            static let tabPadTop: CGFloat = 5
+            static let tabGlyphToText: CGFloat = 4
+            static let tabTextToUnderline: CGFloat = 9
         }
 
         // MARK: - Typsnitt
@@ -229,8 +242,8 @@ extension TR {
             static let okTracking: CGFloat = -0.3
             static let numeric = SwiftUI.Font.system(size: 30, weight: .regular)
             static let numericTracking: CGFloat = -0.4
-            static let tab = SwiftUI.Font.system(size: 13, weight: .medium)
-            static let tabActive = SwiftUI.Font.system(size: 13, weight: .semibold)
+            static let tab = SwiftUI.Font.system(size: 16, weight: .medium)
+            static let tabActive = SwiftUI.Font.system(size: 16, weight: .semibold)
             static let tabTracking: CGFloat = -0.1
         }
     }

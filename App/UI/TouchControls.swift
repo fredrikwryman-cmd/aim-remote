@@ -139,6 +139,9 @@ struct TouchRocker: View {
     var width: CGFloat
     var height: CGFloat
     var pressHeight: CGFloat
+    var radius: CGFloat = TR.D.Radius.rocker
+    var labelFont: SwiftUI.Font = TR.D.Font.rockerLabel
+    var iconSize: CGFloat = 30
     var up: () -> Void
     var down: () -> Void
 
@@ -148,12 +151,11 @@ struct TouchRocker: View {
     @State private var downPressed = false
 
     var body: some View {
-        let radius = TR.D.Radius.rocker
         VStack(spacing: 0) {
             zone(up: true)
             // Etiketten är inte tryckbar och ligger mellan tryckytorna.
             Text(title)
-                .font(TR.D.Font.rockerLabel)
+                .font(labelFont)
                 .trLabelScaling()
                 .foregroundStyle(TR.D.touchIcon)
                 .lineLimit(1)
@@ -173,8 +175,7 @@ struct TouchRocker: View {
 
     private func zone(up isUp: Bool) -> some View {
         let pressed = isUp ? $upPressed : $downPressed
-        return Image(systemName: isUp ? "chevron.up" : "chevron.down")
-            .font(.system(size: 20, weight: .bold))
+        return RemoteScreen.icon(isUp ? "chevron-upp-vippa" : "chevron-ned-vippa", iconSize)
             .foregroundStyle(TR.D.touchIcon)
             .frame(width: width, height: pressHeight)
             .contentShape(Rectangle())
@@ -230,8 +231,7 @@ struct TouchPowerKey: View {
 
     var body: some View {
         let p = TR.D.Palette.of(scheme)
-        Image(systemName: "power")
-            .font(.system(size: size * 27 / 55, weight: .semibold))
+        RemoteScreen.icon("strom", size * 27 / 55)
             .foregroundStyle(p.powerIcon)
             .frame(width: size, height: size)
             .background {
@@ -298,12 +298,14 @@ struct TouchTabBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            item(.remote, icon: "appletvremote.gen4", selectedIcon: "appletvremote.gen4.fill",
+            // Ikonerna är leveransens egna, ritade som vektorer i
+            // tillgångarna. Fjärr har en egen bild för valt läge.
+            item(.remote, icon: "flik-fjarr-inaktiv", selectedIcon: "flik-fjarr-aktiv",
                  title: "Fjärr")
-            item(.settings, icon: "slider.horizontal.3", selectedIcon: "slider.horizontal.3",
+            item(.settings, icon: "flik-installningar", selectedIcon: "flik-installningar",
                  title: "Inställningar")
         }
-        .frame(height: TR.D.Space.tabBarHeight)
+        .frame(height: TR.D.Space.tabBarHeight, alignment: .top)
         .padding(.leading, TR.D.Space.tabLeading)
         .padding(.trailing, TR.D.Space.tabTrailing)
     }
@@ -318,24 +320,30 @@ struct TouchTabBar: View {
             withAnimation(.easeInOut(duration: TRMotion.swap)) { selection = tab }
         } label: {
             VStack(spacing: 0) {
-                Image(systemName: selected ? selectedIcon : icon)
-                    .font(.system(size: 22, weight: .regular))
-                    .frame(height: 28)
+                Image(selected ? selectedIcon : icon)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: TR.D.Size.tabGlyph, height: TR.D.Size.tabGlyph)
+                    .foregroundStyle(selected ? p.tabIconActive : p.tabInactive)
                 Text(title)
                     .font(selected ? TR.D.Font.tabActive : TR.D.Font.tab)
                     .tracking(TR.D.Font.tabTracking)
                     .trLabelScaling()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    .frame(height: 20)
                     .padding(.top, TR.D.Space.tabGlyphToText)
                 RoundedRectangle(cornerRadius: TR.D.Radius.tabUnderline, style: .continuous)
                     .fill(selected ? p.tabActive : .clear)
                     .frame(width: TR.D.Size.tabUnderline.width,
                            height: TR.D.Size.tabUnderline.height)
                     .padding(.top, TR.D.Space.tabTextToUnderline)
+                Spacer(minLength: 0)
             }
+            .padding(.top, TR.D.Space.tabPadTop)
             .foregroundStyle(selected ? p.tabActive : p.tabInactive)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(TRPressStyle())
