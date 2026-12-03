@@ -68,7 +68,9 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.buttons["Hjälp"].waitForExistence(timeout: 15),
                       "fliken Inställningar öppnades inte")
         XCTAssertTrue(app.staticTexts["Inställningar"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Tech Rabbit Remote, Din TV. Din kontroll."].exists)
+        // Ordmarket fran direktiv 40 ersatte de tva texterna i kortet.
+        // VoiceOver-etiketten ar nu ordmarkets.
+        XCTAssertTrue(app.buttons["TechRabbit Remote"].exists)
         XCTAssertTrue(first(app, beginningWith: "TV och anslutning").exists)
         XCTAssertTrue(app.buttons["Hjälp"].exists)
         XCTAssertTrue(app.switches["Knappvibration"].exists)

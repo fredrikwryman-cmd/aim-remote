@@ -24,10 +24,10 @@ struct MusicTestScreen: View {
 
     init(center: MusicCenter, onClose: @escaping () -> Void) {
         _center = ObservedObject(wrappedValue: center)
-        _recognizer = ObservedObject(wrappedValue: recognizer)
-        _listening = ObservedObject(wrappedValue: listening)
-        _history = ObservedObject(wrappedValue: history)
-        _playlist = ObservedObject(wrappedValue: playlist)
+        _recognizer = ObservedObject(wrappedValue: center.recognizer)
+        _listening = ObservedObject(wrappedValue: center.listening)
+        _history = ObservedObject(wrappedValue: center.history)
+        _playlist = ObservedObject(wrappedValue: center.playlist)
         self.onClose = onClose
     }
 

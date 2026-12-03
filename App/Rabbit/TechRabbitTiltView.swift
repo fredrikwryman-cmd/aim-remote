@@ -69,6 +69,16 @@ private struct RabbitWebSurface: UIViewRepresentable {
         view.scrollView.backgroundColor = .clear
         view.scrollView.isScrollEnabled = false
         view.isUserInteractionEnabled = false
+        // Kaninen är en dekoration och ska inte finnas i
+        // tillgänglighetsträdet. `.accessibilityHidden(true)` på SwiftUI-sidan
+        // räckte inte: webbvyn bär med sig WebKits egen
+        // tillgänglighetsbehållare, och den behållaren vann över panelernas
+        // `.isModal`. Följden var att en öppen panel inte syntes för
+        // XCUITest alls — trädet innehöll bara knappen som kaninen satt i.
+        // Här stängs hela webbvyns träd av, vilket varken ändrar utseende,
+        // placering eller vad knappen gör.
+        view.isAccessibilityElement = false
+        view.accessibilityElementsHidden = true
         context.coordinator.attach(view: view, bundle: bundle, resource: resource)
         return view
     }
