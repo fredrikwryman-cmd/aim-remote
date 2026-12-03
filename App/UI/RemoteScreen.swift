@@ -372,6 +372,11 @@ struct RemoteScreen: View {
                 }
                 .accessibilityLabel("Sifferknappar")
                 .panelSource(.numbers)
+                // Kolumnen är lika bred som pilarnas, så 123 hamnar mitt
+                // över vänsterpilen i stället för 14,5 pt in mot mitten.
+                // Ramen läggs sist, så panelen växer ur knappen och inte
+                // ur kolumnen.
+                .frame(width: TR.D.Space.dpadColumn)
 
                 dpadKey("chevron-upp-styrkors", "Upp", m) { connection.press(.up) }
                     .disabled(!connection.ready)
@@ -394,6 +399,7 @@ struct RemoteScreen: View {
                 }
                 .accessibilityLabel(connection.recording ? "Stoppa röststyrning" : "Röststyrning")
                 .disabled(!connection.ready)
+                .frame(width: TR.D.Space.dpadColumn)
             }
             HStack(spacing: TR.D.Space.dpadColumnGap) {
                 dpadKey("chevron-vanster-styrkors", "Vänster", m) { connection.press(.left) }
@@ -417,6 +423,7 @@ struct RemoteScreen: View {
                 }
                 .accessibilityLabel("Gå tillbaka")
                 .disabled(!connection.ready)
+                .frame(width: TR.D.Space.dpadColumn)
 
                 dpadKey("chevron-ned-styrkors", "Ned", m) { connection.press(.down) }
                     .disabled(!connection.ready)
@@ -427,6 +434,7 @@ struct RemoteScreen: View {
                 }
                 .accessibilityLabel("Till startsidan")
                 .disabled(!connection.ready)
+                .frame(width: TR.D.Space.dpadColumn)
             }
         }
     }
