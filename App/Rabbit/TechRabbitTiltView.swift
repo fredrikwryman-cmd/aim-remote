@@ -62,6 +62,16 @@ private struct RabbitWebSurface: UIViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(
             source: "window.TECHRABBIT_EMBEDDED = true;",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Sidan märks som dekoration för hjälpmedel. WebKit bygger sitt
+        // tillgänglighetsträd ur webbinnehållet och lägger det i appens träd
+        // som en egen behållare; `accessibilityElementsHidden` på WKWebView
+        // räcker inte för att hålla den utanför. Säger sidan själv att den
+        // inte är innehåll skapas ingen behållare. Inget i HTML-filerna är
+        // ändrat: attributen sätts här, och de ritar ingenting.
+        config.userContentController.addUserScript(WKUserScript(
+            source: "document.documentElement.setAttribute('aria-hidden','true');"
+                + "document.documentElement.setAttribute('role','presentation');",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .clear
