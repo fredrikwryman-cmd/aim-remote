@@ -15,7 +15,20 @@ settings:
 packages:
   AiMCore:
     path: Packages/AiMCore
+  # Google Cast iOS SDK. Exakt last version, officiellt SPM-repo, produkten
+  # GoogleCastDynamic. Kopplad ENBART till V2-malen: den stabila appen och
+  # dess widget har inget beroende hit, sa butiksbygget varken lankar eller
+  # baddar in SDK:t.
+  GoogleCast:
+    url: https://github.com/googlecast/google-cast-ios-sdk
+    exactVersion: 4.8.6
+
 targets:
+
+  # ---------------------------------------------------------------- stabil
+  # Fredriks installerade app. Identifierare, grupper och signering ar
+  # oforandrade. App/Cast ar uteslutet ur kallistan, sa varken CastService,
+  # testvyn eller SDK:t finns i det har malet.
   AiMRemote:
     type: application
     platform: iOS
@@ -23,6 +36,18 @@ targets:
       - path: App
         excludes:
           - Info.plist
+          # Bada formerna, sa att mappen ar utesluten oavsett hur xcodegen
+          # tolkar monstret. Lacker en enda Cast-fil in hit faller bygget,
+          # eftersom det har malet inte har GoogleCast.
+          - Cast
+          - Cast/**
+          # Den lokala spelaren (etapp 09) har ingen ingang i produktens
+          # granssnitt an: var den ska bo ar designarbete utan spec. Tills
+          # dess halls den utanfor det stabila malet, sa butiksappen inte
+          # far AVKit och dod kod pa sig. Exkluderingen tas bort nar
+          # funktionen far en plats i fjarrskarmen.
+          - Player
+          - Player/**
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: se.aim.remote
@@ -33,10 +58,19 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: App/AiMRemote.entitlements
         'CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]': App/Simulator.entitlements
+        # Lagringsvarianten. Skrivs in i Info.plist och las av
+        # SharedConfiguration. Vardena ar desamma som fore V2.
+        TR_VARIANT: stabil
+      configs:
+        Debug:
+          SWIFT_OPTIMIZATION_LEVEL: '-Onone'
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: '-O'
     dependencies:
       - package: AiMCore
       - target: TechRabbitWidget
         embed: true
+
   TechRabbitWidget:
     type: app-extension
     platform: iOS
@@ -62,8 +96,83 @@ targets:
         SKIP_INSTALL: YES
         CODE_SIGN_ENTITLEMENTS: Widget/Widget.entitlements
         'CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]': Widget/Simulator.entitlements
+        TR_VARIANT: stabil
+        TR_WIDGET_DISPLAY_NAME: Tv-kontroll
     dependencies:
       - package: AiMCore
+
+  # -------------------------------------------------------------------- V2
+  # Testvarianten. Egen bundle-id, egen App Group, egen nyckelringsgrupp,
+  # egen ikon och eget visningsnamn. Enda malet som lankar Google Cast och
+  # enda malet dar CAST_TESTVIEW ar satt.
+  AiMRemoteV2:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: se.aim.remote.v2
+        MARKETING_VERSION: '1.0.0'
+        INFOPLIST_FILE: V2/Info.plist
+        PRODUCT_NAME: AiMRemoteV2
+        TARGETED_DEVICE_FAMILY: '1'
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIconV2
+        CODE_SIGN_ENTITLEMENTS: V2/AiMRemoteV2.entitlements
+        'CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]': V2/SimulatorV2.entitlements
+        TR_VARIANT: v2
+        # Satts av CI vid arkivering. Tom harifran, sa ett lokalt bygge
+        # redovisar commiten som okand i stallet for att gissa.
+        TR_COMMIT: ''
+      # Testvyn ar med i bada konfigurationerna av V2. Butiksbygget ar ett
+      # annat mal och far den aldrig.
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG CAST_TESTVIEW
+          SWIFT_OPTIMIZATION_LEVEL: '-Onone'
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: CAST_TESTVIEW
+          # -Ofast far inte anvandas med Google Cast SDK.
+          SWIFT_OPTIMIZATION_LEVEL: '-O'
+    dependencies:
+      - package: AiMCore
+      - package: GoogleCast
+        product: GoogleCastDynamic
+      - target: TechRabbitWidgetV2
+        embed: true
+
+  TechRabbitWidgetV2:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: '17.0'
+    sources:
+      - path: Widget
+        excludes:
+          - Info.plist
+          - Widget.entitlements
+          - Simulator.entitlements
+      - path: App/Connection/IdentityStore.swift
+      - path: App/Connection/SavedTV.swift
+      - path: App/Connection/SharedStore.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: se.aim.remote.v2.widget
+        MARKETING_VERSION: '1.0.0'
+        PRODUCT_NAME: TechRabbitWidgetV2
+        INFOPLIST_FILE: Widget/Info.plist
+        IPHONEOS_DEPLOYMENT_TARGET: '17.0'
+        TARGETED_DEVICE_FAMILY: '1'
+        SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: V2/WidgetV2.entitlements
+        'CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]': V2/WidgetSimulatorV2.entitlements
+        TR_VARIANT: v2
+        TR_WIDGET_DISPLAY_NAME: Tv-kontroll V2
+    dependencies:
+      - package: AiMCore
+
+  # ----------------------------------------------------------------- tester
   AiMRemoteTests:
     type: bundle.unit-test
     platform: iOS
@@ -84,6 +193,19 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: se.aim.remote.uitests
     dependencies:
       - target: AiMRemote
+  # Cast-testerna och V2:ens varianttester. De kraver V2-malet, eftersom
+  # CastService och testvyn bara finns dar.
+  AiMRemoteV2Tests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [TestsV2]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: se.aim.remote.v2.tests
+    dependencies:
+      - target: AiMRemoteV2
+
 schemes:
   AiMRemote:
     build:
@@ -94,4 +216,13 @@ schemes:
       targets:
         - AiMRemoteTests
         - AiMRemoteUITests
+      gatherCoverageData: true
+  AiMRemoteV2:
+    build:
+      targets:
+        AiMRemoteV2: all
+        TechRabbitWidgetV2: all
+    test:
+      targets:
+        - AiMRemoteV2Tests
       gatherCoverageData: true

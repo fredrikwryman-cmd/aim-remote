@@ -2,11 +2,14 @@ name: Build Tech Rabbit Remote for iPhone
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/remote-v2]
   pull_request:
 permissions:
   contents: read
 jobs:
+  # Det stabila flodet. Samma steg och samma tak som fore Cast-arbetet: alla
+  # Cast- och V2-kontroller ligger i jobbet nedan och kor parallellt, sa det
+  # har jobbet tar inte langre tid an det gjorde pa main tidigare.
   build:
     runs-on: macos-26
     timeout-minutes: 35
@@ -56,4 +59,147 @@ jobs:
         with:
           name: AiM-Remote-test-results
           path: build/AiMRemote-tests.xcresult
+          if-no-files-found: ignore
+
+  # V2-testvarianten och bevisen for att Google Cast ar isolerat. Eget jobb,
+  # sa att det stabila flodet ovan ar oforandrat och de tva kor samtidigt.
+  #
+  # Hoppas over pa main: V2 ar en testvariant som lever pa utvecklingsgrenen,
+  # och main-flodet ska se ut precis som fore Cast-arbetet.
+  variants:
+    if: github.ref != 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          APP=$(python3 scripts/select_xcode.py)
+          sudo xcode-select -s "$APP/Contents/Developer"
+          echo "DEVELOPER_DIR=$APP/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      # Vilka entitlements malen faktiskt pekar pa enligt det genererade
+      # projektet, plus filernas innehall.
+      - name: Entitlements and build settings per variant
+        run: |
+          for TARGET in AiMRemote TechRabbitWidget AiMRemoteV2 TechRabbitWidgetV2; do
+            echo "--- $TARGET"
+            xcodebuild -project AiMRemote.xcodeproj -target "$TARGET" \
+              -configuration Release -showBuildSettings 2>/dev/null \
+              | grep -E "^ +(PRODUCT_BUNDLE_IDENTIFIER|CODE_SIGN_ENTITLEMENTS|TR_VARIANT|SWIFT_ACTIVE_COMPILATION_CONDITIONS|SWIFT_OPTIMIZATION_LEVEL|INFOPLIST_FILE) =" \
+              || true
+          done
+          python3 scripts/check_variant.py --entitlements stabil
+          python3 scripts/check_variant.py --entitlements v2
+
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -resolvePackageDependencies -project AiMRemote.xcodeproj
+          RESOLVED=AiMRemote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          if [ -f "$RESOLVED" ]; then cat "$RESOLVED"; fi
+
+      # Direktiv 03D kraver att SDK-semantiken verifieras mot den installerade
+      # versionen och inte gissas utifran en annan. Steget letar upp de
+      # faktiska headerfilerna i den upplosta GoogleCast-artefakten och
+      # skriver ut de deklarationer koden resonerar om: felkoderna 104-107,
+      # suspensionsskalen och HLS-segmentformaten. Bara lasning.
+      - name: Verify Cast SDK declarations against the installed headers
+        continue-on-error: true
+        run: |
+          HEADERS=$(find ~/Library/Developer/Xcode/DerivedData build \
+            -path "*GoogleCast.framework/Headers" -type d 2>/dev/null | head -1)
+          if [ -z "$HEADERS" ]; then
+            echo "Hittade inga GoogleCast-headers att jamfora mot."
+            exit 0
+          fi
+          echo "Headers: $HEADERS"
+          # Varje sokning avslutas med || true. Steget kor med bash -e, sa en
+          # grep utan traff avbryter annars hela steget och allt darefter
+          # uteblir tyst. Det hande forsta gangen steget kordes.
+          echo "--- kGCKFrameworkVersion"
+          grep -rh "kGCKFrameworkVersion" "$HEADERS" | head -5 || true
+          echo "--- GCKConnectionSuspendReason"
+          sed -n "/GCKConnectionSuspendReason) {/,/};/p" "$HEADERS/GCKCommon.h" || true
+          echo "--- GCKErrorCode 21, 32 och 104-108"
+          grep -nE "ApplicationNotRunning[A-Za-z]* = |NoMediaSession = |MediaLoadFailed = " \
+            "$HEADERS/GCKError.h" || true
+          echo "--- GCKHLSVideoSegmentFormat"
+          sed -n "/GCKHLSVideoSegmentFormat) {/,/};/p" \
+            "$HEADERS/GCKHLSVideoSegmentFormat.h" || true
+          echo "--- GCKSessionManagerListener, de signaturer vi implementerar"
+          grep -nE "didStartSession|didResumeSession|didSuspendSession|didFailToStartSession|didEndSession" \
+            "$HEADERS/GCKSessionManager.h" || true
+          echo "--- GCKRequestDelegate"
+          grep -nE "requestDidComplete|didFailWithError|didAbortWithReason" \
+            "$HEADERS/GCKRequest.h" || true
+          echo "--- hlsVideoSegmentFormat: readonly pa informationen, skrivbar pa byggaren"
+          grep -rn "hlsVideoSegmentFormat" "$HEADERS/GCKMediaInformation.h" || true
+          # Direktiv 03E: bakgrundshanteringen ska verifieras mot installerad
+          # SDK. Flaggan sitter inte i GCKCastOptions.h, sa alla headers soks.
+          echo "--- suspendSessionsWhenBackgrounded, dar den an star"
+          grep -rn -B 6 "suspendSessionsWhenBackgrounded" "$HEADERS" | head -30 || true
+          echo "--- vad vi faktiskt satter"
+          grep -n "suspendSessionsWhenBackgrounded\|stopReceiverApplicationWhenEndingSession" \
+            "$GITHUB_WORKSPACE/App/Cast/GoogleCastEngine.swift" || true
+          echo "--- GCKMediaIdleReason"
+          sed -n "/GCKMediaIdleReason) {/,/};/p" "$HEADERS/GCKMediaStatus.h" || true
+
+      # Direktiv 03G: grundorsaken till att bakgrundsovergangen aldrig
+      # registrerades ar att appdelegatens livscykelmetoder inte anropas i en
+      # scenbaserad app. Apples webbdokumentation renderas i webblasaren och
+      # gar inte att lasa harifran, sa pastaendet verifieras mot den
+      # installerade UIKit-headern i stallet. Bara lasning.
+      - name: Verify the UIKit lifecycle contract against the installed SDK
+        continue-on-error: true
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          H="$SDK/System/Library/Frameworks/UIKit.framework/Headers/UIApplication.h"
+          echo "Header: $H"
+          echo "--- applicationDidEnterBackground och applicationWillEnterForeground"
+          grep -n -B 4 "applicationDidEnterBackground\|applicationWillEnterForeground" "$H" || true
+          echo "--- vad headern sager om scener i samma fil"
+          grep -n -i "scene" "$H" | head -20 || true
+          echo "--- notifikationerna vi lyssnar pa"
+          grep -n "DidEnterBackgroundNotification\|WillEnterForegroundNotification" "$H" || true
+
+      - name: Select iPhone simulator
+        run: python3 scripts/select_simulator.py >> "$GITHUB_ENV"
+
+      # Cast-testerna och V2:ens varianttester. Simulerade: ingen Chromecast
+      # ar inblandad, de provar CastService och konfigurationen.
+      - name: V2 and Cast tests
+        run: |
+          echo "Simulator: $SIMULATOR_NAME"
+          xcodebuild test -project AiMRemote.xcodeproj -scheme AiMRemoteV2 \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -resultBundlePath build/AiMRemoteV2-tests.xcresult \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+
+      - name: Build stable app and prove Cast is absent
+        run: |
+          xcodebuild build -project AiMRemote.xcodeproj -scheme AiMRemote \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/StableDD CODE_SIGNING_ALLOWED=NO
+          python3 scripts/check_variant.py \
+            build/StableDD/Build/Products/Release-iphoneos/AiMRemote.app stabil
+
+      - name: Build V2 app and prove Cast is present
+        run: |
+          xcodebuild build -project AiMRemote.xcodeproj -scheme AiMRemoteV2 \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/V2DD CODE_SIGNING_ALLOWED=NO
+          python3 scripts/check_variant.py \
+            build/V2DD/Build/Products/Release-iphoneos/AiMRemoteV2.app v2
+
+      - name: Upload V2 test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AiM-Remote-v2-test-results
+          path: build/AiMRemoteV2-tests.xcresult
           if-no-files-found: ignore

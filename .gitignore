@@ -19,3 +19,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Granskningsrapporter ligger utanfor repot, i
+# Codex\GPT-granskning\TechRabbit-Remote-V2\.
+/rapporter/v2/

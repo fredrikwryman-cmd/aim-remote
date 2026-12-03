@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-    <key>CFBundleDisplayName</key><string>Tv-kontroll</string>
+    <key>CFBundleDisplayName</key><string>$(TR_WIDGET_DISPLAY_NAME)</string>
     <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
@@ -13,4 +13,6 @@
     </dict>
     <key>NSLocalNetworkUsageDescription</key><string>Tech Rabbit Remote använder ditt lokala nätverk för att hitta och styra din TV.</string>
     <key>NSBonjourServices</key><array><string>_androidtvremote2._tcp</string></array>
+    <!-- Lagringsgrupperna valjs per byggvariant, se SharedConfiguration. -->
+    <key>TR_VARIANT</key><string>$(TR_VARIANT)</string>
 </dict></plist>

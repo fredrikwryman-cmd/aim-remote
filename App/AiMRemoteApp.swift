@@ -9,6 +9,12 @@ struct AiMRemoteApp: App {
     @AppStorage("tr.remote.theme") private var appearanceRaw = AppearanceMode.standard.rawValue
     @AppStorage("tr.remote.onboarded") private var onboarded = false
     @Environment(\.scenePhase) private var scenePhase
+    #if CAST_TESTVIEW
+    // Cast-prototypen: egen delegat, egen tjänst, ingen koppling till
+    // TVConnection. Finns bara när CAST_TESTVIEW är kompilerad in.
+    @UIApplicationDelegateAdaptor(CastAppDelegate.self) private var castDelegate
+    @State private var castTestViewOpen = false
+    #endif
 
     init() {
         // Startargument flyttas till appens egen domän, annars kan temat
@@ -19,8 +25,27 @@ struct AiMRemoteApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
+                #if CAST_TESTVIEW
+                // V2-designen är appens gränssnitt i V2-målet. Den stabila
+                // appen står kvar på v1 tills den nya designen är verifierad
+                // på telefonen, så att det alltid finns en app som fungerar.
+                TRV2Root(connection: connection,
+                         player: castDelegate.localPlayer,
+                         handoff: castDelegate.handoff,
+                         browser: castDelegate.browser,
+                         cast: castDelegate.cast,
+                         onOpenCastTools: { castTestViewOpen = true })
+                #else
                 RemoteRoot(connection: connection, appearanceRaw: $appearanceRaw)
+                #endif
                 if !onboarded {
+                    #if CAST_TESTVIEW
+                    // Första start i V2-design: sex skärmar enligt facit, med
+                    // nätverksförklaringen före iPhones egen fråga.
+                    TRV2FirstRun(connection: connection) { onboarded = true }
+                        .transition(.opacity)
+                        .zIndex(1)
+                    #else
                     // R01 visas bara vid första start och är alltid mörk.
                     StartView {
                         if UIAccessibility.isReduceMotionEnabled {
@@ -31,11 +56,30 @@ struct AiMRemoteApp: App {
                     }
                     .transition(.opacity)
                     .zIndex(1)
+                    #endif
                 }
+                #if CAST_TESTVIEW
+                // Den röda CAST-markeringen är borttagen ur huvudfjärren
+                // enligt direktiv 15. Cast-verktygen nås från Inställningar.
+                if castTestViewOpen {
+                    CastTestView(service: castDelegate.cast,
+                                 tests: castDelegate.tests,
+                                 player: castDelegate.localPlayer,
+                                 handoff: castDelegate.handoff,
+                                 browser: castDelegate.browser) { castTestViewOpen = false }
+                        .zIndex(3)
+                }
+                #endif
             }
             .task {
                 // Återanslutningen startar direkt, oavsett startskärmen.
                 connection.sceneBecameActive()
+                #if CAST_TESTVIEW
+                // Testmotorn får läsa fjärranslutningens läge, inget annat:
+                // protokollet den ser har ingenting att anropa. TVConnection
+                // är oförändrad.
+                castDelegate.tests.remote = TVConnectionSnapshot(connection: connection)
+                #endif
             }
             .onChange(of: scenePhase) { phase in
                 switch phase {

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  V2-testvarianten. Egen bundle-id, egen App Group, egen nyckelringsgrupp och
+  egen parkoppling. Installeras vid sidan av den stabila appen och delar
+  ingenting med den. Detta ar den enda appvarianten som far leta efter
+  Cast-mottagare, darfor ligger Googles tva Bonjour-tjanster bara har.
+-->
+<plist version="1.0"><dict>
+    <key>CFBundleDisplayName</key><string>TechRabbit Remote V2</string>
+    <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleName</key><string>TechRabbit Remote V2</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>LSRequiresIPhoneOS</key><true/>
+    <key>UILaunchScreen</key><dict/>
+    <key>UIApplicationSceneManifest</key><dict>
+        <key>UIApplicationSupportsMultipleScenes</key><false/>
+    </dict>
+    <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+    <key>NSLocalNetworkUsageDescription</key><string>TechRabbit Remote V2 anvander ditt lokala natverk for att hitta och styra din TV och for att hitta Cast-mottagare.</string>
+    <!-- Androidfjarren plus Google Cast. Google kraver bade _googlecast._tcp
+         och _<mottagar-id>._googlecast._tcp; CC1AD845 ar standardmottagaren. -->
+    <key>NSBonjourServices</key><array>
+        <string>_androidtvremote2._tcp</string>
+        <string>_googlecast._tcp</string>
+        <string>_CC1AD845._googlecast._tcp</string>
+    </array>
+    <key>TR_VARIANT</key><string>$(TR_VARIANT)</string>
+    <!-- Bakas in av CI sa att en testrapport gar att knyta till exakt den
+         kodrevision den kordes pa. Tom vid ett lokalt bygge, och redovisas da
+         som okand i stallet for att gissas. -->
+    <key>TR_COMMIT</key><string>$(TR_COMMIT)</string>
+    <key>NSMicrophoneUsageDescription</key><string>TechRabbit Remote V2 skickar din rost till TV:n nar du startar mikrofonen.</string>
+    <key>ITSAppUsesNonExemptEncryption</key><false/>
+    <!-- Egen URL-rymd sa att V2-widgeten inte oppnar den stabila appen. -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>CFBundleURLName</key><string>se.aim.remote.v2</string>
+            <key>CFBundleURLSchemes</key><array><string>techrabbitv2</string></array>
+        </dict>
+    </array>
+    <key>UIAppFonts</key>
+    <array>
+        <string>Archivo-Regular.ttf</string>
+        <string>Archivo-Medium.ttf</string>
+        <string>Archivo-SemiBold.ttf</string>
+        <string>Archivo-Bold.ttf</string>
+        <string>Archivo-ExtraBold.ttf</string>
+        <string>Archivo-Black.ttf</string>
+    </array>
+</dict></plist>

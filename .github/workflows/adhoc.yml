@@ -8,6 +8,14 @@ on:
         required: false
         default: 99CF8F6HH4
         type: string
+      variant:
+        description: Vilken variant som ska byggas
+        required: false
+        default: stabil
+        type: choice
+        options:
+          - stabil
+          - v2
 
 permissions:
   contents: read
@@ -102,22 +110,60 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      # Standard ar den stabila varianten, alltsa exakt samma bygge som
+      # tidigare. V2 valjs uttryckligen och ar ett eget mal med egen
+      # bundle-id, egen App Group, egen nyckelringsgrupp och Google Cast.
+      # Cast-testvyn foljer med V2-malet; ingen extra flagga behovs.
+      - name: Choose variant
+        run: |
+          VARIANT="${{ inputs.variant }}"
+          [ -n "$VARIANT" ] || VARIANT=stabil
+          if [ "$VARIANT" = "v2" ]; then
+            echo "TR_SCHEME=AiMRemoteV2" >> "$GITHUB_ENV"
+            echo "TR_APP_NAME=AiMRemoteV2" >> "$GITHUB_ENV"
+          elif [ "$VARIANT" = "stabil" ]; then
+            echo "TR_SCHEME=AiMRemote" >> "$GITHUB_ENV"
+            echo "TR_APP_NAME=AiMRemote" >> "$GITHUB_ENV"
+          else
+            echo "Okand variant: $VARIANT" >&2
+            exit 1
+          fi
+          echo "TR_VARIANT_CHOICE=$VARIANT" >> "$GITHUB_ENV"
+          echo "Variant: $VARIANT"
+
+      - name: Verify entitlements for the chosen variant
+        run: python3 "$GITHUB_WORKSPACE/scripts/check_variant.py" --entitlements "$TR_VARIANT_CHOICE"
+
+      # Bara lasning. Visar vilka App ID:n som fanns innan arkiveringen, sa
+      # att det gar att se om automatisk signering skapade V2:s eller om de
+      # redan fanns. Far aldrig falla korningen.
+      - name: List App IDs before archiving
+        continue-on-error: true
+        run: python3 "$GITHUB_WORKSPACE/scripts/asc_list_identifiers.py" "App ID:n FORE arkivering"
+
       - name: Archive
         run: |
           set -o pipefail
+          echo "Schema: $TR_SCHEME"
           xcodebuild archive \
             -project AiMRemote.xcodeproj \
-            -scheme AiMRemote \
+            -scheme "$TR_SCHEME" \
             -configuration Release \
             -destination "generic/platform=iOS" \
-            -archivePath "$PWD/build/AiMRemote.xcarchive" \
+            -archivePath "$PWD/build/$TR_APP_NAME.xcarchive" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             CODE_SIGN_STYLE=Automatic \
             DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }}
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            TR_COMMIT=${{ github.sha }}
+
+      - name: List App IDs after archiving
+        if: always()
+        continue-on-error: true
+        run: python3 "$GITHUB_WORKSPACE/scripts/asc_list_identifiers.py" "App ID:n EFTER arkivering"
 
       - name: Export ad hoc IPA
         run: |
@@ -125,7 +171,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/adhoc_export_options.py" build/AdHocExportOptions.plist
           cat build/AdHocExportOptions.plist
           xcodebuild -exportArchive \
-            -archivePath "$PWD/build/AiMRemote.xcarchive" \
+            -archivePath "$PWD/build/$TR_APP_NAME.xcarchive" \
             -exportOptionsPlist build/AdHocExportOptions.plist \
             -exportPath "$PWD/build/adhoc" \
             -allowProvisioningUpdates \
@@ -157,7 +203,10 @@ jobs:
           APP=$(ls -d build/verify/Payload/*.app | head -1)
           echo "App: $APP"
           python3 "$GITHUB_WORKSPACE/scripts/check_adhoc_build.py" "$APP" "$DEVICE_UDID"
+          python3 "$GITHUB_WORKSPACE/scripts/check_variant.py" "$APP" "$TR_VARIANT_CHOICE"
           codesign -dv --verbose=2 "$APP" 2>&1 | sed -n "1,12p"
+          echo "Entitlements i den signerade appen:"
+          codesign -d --entitlements :- "$APP" 2>/dev/null || true
           # Widgeten har en egen profil och maste ocksa innehalla telefonen.
           FOUND=0
           for EXT in "$APP"/PlugIns/*.appex; do
@@ -166,17 +215,30 @@ jobs:
             echo "Tillagg: $EXT"
             python3 "$GITHUB_WORKSPACE/scripts/check_adhoc_build.py" "$EXT" "$DEVICE_UDID"
             codesign -dv --verbose=2 "$EXT" 2>&1 | sed -n "1,8p"
+            echo "Entitlements i tillagget:"
+            codesign -d --entitlements :- "$EXT" 2>/dev/null || true
           done
           if [ "$FOUND" = "0" ]; then
             echo "Hittade inget widget-tillagg i IPA:n." >&2
             exit 1
           fi
 
+      # Avtryck som gar att jamfora mot den nedladdade filen.
+      - name: IPA fingerprint
+        run: |
+          IPA=$(ls build/adhoc/*.ipa | head -1)
+          echo "variant:  $TR_VARIANT_CHOICE"
+          echo "commit:   ${{ github.sha }}"
+          echo "korning:  ${{ github.run_id }}"
+          echo "fil:      $(basename "$IPA")"
+          echo "storlek:  $(stat -f%z "$IPA") byte"
+          echo "sha256:   $(shasum -a 256 "$IPA" | cut -d' ' -f1)"
+
       - name: Upload IPA
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TechRabbitRemote-adhoc
+          name: TechRabbitRemote-adhoc-${{ inputs.variant || 'stabil' }}
           path: build/adhoc
           if-no-files-found: ignore
 

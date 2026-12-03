@@ -16,6 +16,8 @@
     <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
     <key>NSLocalNetworkUsageDescription</key><string>Tech Rabbit Remote använder ditt lokala nätverk för att hitta och styra din TV.</string>
     <key>NSBonjourServices</key><array><string>_androidtvremote2._tcp</string></array>
+    <!-- Lagringsgrupperna valjs per byggvariant, se SharedConfiguration. -->
+    <key>TR_VARIANT</key><string>$(TR_VARIANT)</string>
     <key>NSMicrophoneUsageDescription</key><string>Tech Rabbit Remote skickar din röst till TV:n när du startar mikrofonen.</string>
     <key>ITSAppUsesNonExemptEncryption</key><false/>
     <!-- Widgetens yta oppnar techrabbit://remote. -->
