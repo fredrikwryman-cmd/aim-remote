@@ -1,13 +1,19 @@
 import AVFoundation
 import Foundation
 import ShazamKit
+import os
 
-/// Låtigenkänning med ShazamKit. Mikrofonen är på i högst `window` sekunder
-/// och bara efter att användaren själv startat en igenkänning — antingen med
-/// knappen eller genom att svara ja på lyssningslägets fråga.
+/// Låtigenkänning med ShazamKit.
 ///
-/// Inget ljud sparas och ingenting skickas någon annanstans än till Shazams
-/// egen katalog, som ramverket sköter.
+/// Två vägar. På iOS 17 och senare används Apples egen `SHManagedSession`, som
+/// sköter mikrofon, ljudsession och format själv — det är den väg Apple
+/// underhåller och den som har minst som kan gå fel. På iOS 16.4–16.x finns
+/// ingen `SHManagedSession`, så där matas en `SHSession` från appens egen
+/// mikrofon, med buffertarna konverterade till ett format ShazamKit alltid
+/// godtar.
+///
+/// Mikrofonen är på i högst `window` sekunder och bara efter att användaren
+/// själv startat en igenkänning. Inget ljud sparas.
 @MainActor
 final class ShazamRecognizer: NSObject, ObservableObject {
 
@@ -18,25 +24,42 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         case failed
     }
 
-    /// Hur länge appen lyssnar innan den ger upp. Direktivet säger omkring
-    /// tolv sekunder.
+    /// Hur länge appen lyssnar innan den ger upp.
     static let window: TimeInterval = 12
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var song: RecognizedSong?
     /// Beskedet till användaren, alltid på svenska. nil betyder inget besked.
     @Published private(set) var message: String?
+    /// TILLFÄLLIGT (direktiv 43): den exakta felkoden under beskedet, och
+    /// vilken väg som kördes. Följer med testskärmen och tas bort med den.
+    @Published private(set) var diagnosis: String?
+    @Published private(set) var route: String?
 
     /// Anropas när en låt känts igen, så att historiken och spellistan kan
     /// ta emot den.
     var onMatch: ((RecognizedSong) -> Void)?
-    /// Anropas när en igenkänning är över, hur den än gick. Lyssningsläget
-    /// använder det för att börja lyssna igen.
+    /// Anropas när en igenkänning är över, hur den än gick.
     var onFinish: (() -> Void)?
 
+    private static let log = Logger(subsystem: "se.aim.remote", category: "music")
+
+    private static let noMatchText = "Ingen låt hittades. Prova igen när musiken hörs tydligare."
+
+    // iOS 16-vägen
     private var session: SHSession?
+    private var feed: ShazamAudioFeed?
     private var token: UUID?
+
+    // iOS 17-vägen. Typen finns inte på iOS 16, så den hålls som AnyObject
+    // och plockas fram bakom #available.
+    private var managed: AnyObject?
+    private var managedTask: Task<Void, Never>?
+
     private var deadline: Task<Void, Never>?
+    /// Senaste felet från ramverket. Lyssningen fortsätter, och felet
+    /// rapporteras först om tiden går ut utan träff.
+    private var pending: (text: String, detail: String)?
 
     var isRunning: Bool { phase == .listening }
 
@@ -47,10 +70,12 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         phase = .listening
         song = nil
         message = nil
+        diagnosis = nil
+        pending = nil
 
         Task {
             guard await MicrophoneAccess.request() else {
-                fail(MicrophoneAccess.deniedMessage)
+                fail(MicrophoneAccess.deniedMessage, detail: nil)
                 return
             }
             guard phase == .listening else { return }
@@ -67,24 +92,76 @@ final class ShazamRecognizer: NSObject, ObservableObject {
     }
 
     private func beginListening() {
+        startDeadline()
+        if #available(iOS 17.0, *) {
+            beginManaged()
+        } else {
+            beginOwnAudio()
+        }
+    }
+
+    private func startDeadline() {
+        deadline = Task {
+            try? await Task.sleep(nanoseconds: UInt64(Self.window * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            // Tiden ute. Fanns ett fel på vägen är det det som redovisas,
+            // annars var det helt enkelt ingen träff.
+            if let pending {
+                fail(pending.text, detail: pending.detail)
+            } else {
+                fail(Self.noMatchText, detail: nil)
+            }
+        }
+    }
+
+    // MARK: - iOS 17: Apples egen session
+
+    @available(iOS 17.0, *)
+    private func beginManaged() {
+        let session = SHManagedSession()
+        managed = session
+        route = "SHManagedSession (iOS 17+)"
+        managedTask = Task { [weak self] in
+            let result = await session.result()
+            guard let self, !Task.isCancelled else { return }
+            switch result {
+            case .match(let match):
+                self.succeed(Self.song(from: match))
+            case .noMatch:
+                self.fail(Self.noMatchText, detail: nil)
+            case .error(let error, _):
+                self.report(error, immediate: true)
+            @unknown default:
+                self.fail(Self.noMatchText, detail: "okänt svar från SHManagedSession")
+            }
+        }
+    }
+
+    // MARK: - iOS 16: appens egen mikrofon
+
+    private func beginOwnAudio() {
         let session = SHSession()
         session.delegate = self
         self.session = session
 
+        guard let feed = ShazamAudioFeed(session: session) else {
+            fail("Mikrofonen kunde inte förberedas.", detail: "AVAudioFormat gick inte att skapa")
+            return
+        }
+        self.feed = feed
+        route = "SHSession + appens mikrofon (iOS 16) · \(feed.targetDescription)"
+
         do {
-            token = try MusicAudioEngine.shared.attach { [weak session] buffer, time in
-                session?.matchStreamingBuffer(buffer, at: time)
+            token = try MusicAudioEngine.shared.attach { buffer, _ in
+                // Tidsstämpeln sätts i målformatets takt inne i matningen, så
+                // att ShazamKit får en sammanhängande ström även när
+                // mikrofonens format är ett annat.
+                feed.feed(buffer)
             }
         } catch {
             let text = (error as? LocalizedError)?.errorDescription
-            fail(text ?? "Mikrofonen kunde inte startas.")
-            return
-        }
-
-        deadline = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Self.window * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            self?.fail("Ingen låt hittades. Prova igen när musiken hörs tydligare.")
+            fail(text ?? "Mikrofonen kunde inte startas.",
+                 detail: Self.describe(error as NSError))
         }
     }
 
@@ -95,8 +172,17 @@ final class ShazamRecognizer: NSObject, ObservableObject {
             MusicAudioEngine.shared.detach(token)
             self.token = nil
         }
+        feed = nil
         session?.delegate = nil
         session = nil
+        managedTask?.cancel()
+        managedTask = nil
+        if #available(iOS 17.0, *), let session = managed as? SHManagedSession {
+            // await krävs om metoden är isolerad; är den inte det blir det
+            // bara en varning, och anropet gör samma sak.
+            Task { await session.cancel() }
+        }
+        managed = nil
     }
 
     // MARK: - Resultat
@@ -106,17 +192,114 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         teardown()
         song = found
         message = nil
+        diagnosis = nil
         phase = .found
         onMatch?(found)
         onFinish?()
     }
 
-    private func fail(_ text: String) {
+    private func fail(_ text: String, detail: String?) {
         guard phase == .listening else { return }
         teardown()
         message = text
+        diagnosis = detail
         phase = .failed
         onFinish?()
+    }
+
+    /// Lägger undan ett fel utan att avbryta. Går tiden ut utan träff är det
+    /// det här felet som visas.
+    private func remember(_ text: String, _ detail: String) {
+        guard phase == .listening else { return }
+        pending = (text, detail)
+    }
+
+    // MARK: - Felen
+
+    /// Namnen i `SHError.Code`, slagna upp på nummer. Numren läses ur felet
+    /// och behöver därför ingen symbol ur ramverket.
+    private static let shazamCodeNames: [Int: String] = [
+        100: "invalidAudioFormat",
+        101: "audioDiscontinuity",
+        200: "signatureInvalid",
+        201: "signatureDurationInvalid",
+        202: "matchAttemptFailed",
+        300: "customCatalogInvalid",
+        301: "customCatalogInvalidURL",
+        400: "mediaLibrarySyncFailed",
+        500: "internalError",
+        501: "mediaItemFetchFailed"
+    ]
+
+    /// Felet i text: ShazamKits kod med namn och nummer, domän, och det
+    /// underliggande felet när det finns.
+    private static func describe(_ error: NSError) -> String {
+        var parts: [String] = []
+        if error.domain.contains("ShazamKit"), let name = shazamCodeNames[error.code] {
+            parts.append("SHError.\(name) (\(error.code))")
+        }
+        parts.append("\(error.domain) kod \(error.code)")
+        if let under = error.userInfo[NSUnderlyingErrorKey] as? NSError {
+            parts.append("under: \(under.domain) kod \(under.code)")
+            if let deeper = under.userInfo[NSUnderlyingErrorKey] as? NSError {
+                parts.append("djupare: \(deeper.domain) kod \(deeper.code)")
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Sant när felet, eller något fel under det, är ett nätverksfel.
+    private static func isOffline(_ error: NSError) -> Bool {
+        var current: NSError? = error
+        var steps = 0
+        while let error = current, steps < 4 {
+            if error.domain == NSURLErrorDomain { return true }
+            current = error.userInfo[NSUnderlyingErrorKey] as? NSError
+            steps += 1
+        }
+        return false
+    }
+
+    /// Översätter ett fel från ramverket till ett svenskt besked, och skriver
+    /// den exakta koden till appens logg.
+    private func report(_ error: Error, immediate: Bool) {
+        let ns = error as NSError
+        let detail = Self.describe(ns)
+        Self.log.error("Latigenkanning: \(detail, privacy: .public)")
+
+        let shazam = ns.domain.contains("ShazamKit")
+        let text: String
+        var fatal = immediate
+
+        if shazam && (ns.code == 100 || ns.code == 101) {
+            // Ljudet duger inte. Det går inte över av sig självt.
+            text = "Ljudet från mikrofonen kunde inte läsas av ShazamKit."
+            fatal = true
+        } else if shazam && (ns.code == 200 || ns.code == 201) {
+            // Signaturen var ogiltig eller för kort. Det är inte ett fel hos
+            // tjänsten, utan samma sak som ingen träff.
+            text = Self.noMatchText
+        } else if Self.isOffline(ns) {
+            text = "Appen kunde inte nå Shazam. Kontrollera att telefonen har internet."
+        } else {
+            text = "Låten kunde inte kännas igen just nu. Prova igen om en stund."
+        }
+
+        if fatal {
+            fail(text, detail: detail)
+        } else {
+            remember(text, detail)
+        }
+    }
+
+    /// Plockar ut det appen sparar ur en träff.
+    private static func song(from match: SHMatch) -> RecognizedSong {
+        let item = match.mediaItems.first
+        return RecognizedSong(title: item?.title ?? "Okänd låt",
+                              artist: item?.artist ?? "Okänd artist",
+                              artworkURL: item?.artworkURL,
+                              appleMusicURL: item?.appleMusicURL,
+                              appleMusicID: item?.appleMusicID)
     }
 }
 
@@ -146,12 +329,75 @@ extension ShazamRecognizer: SHSessionDelegate {
         // Utan fel är det här bara ett ljudavsnitt som inte gav träff.
         // Lyssningen fortsätter tills tiden går ut.
         guard let error else { return }
-        let offline = (error as NSError).domain == NSURLErrorDomain
-        let text = offline
-            ? "Appen kunde inte nå Shazam. Kontrollera att telefonen har internet."
-            : "Låten kunde inte kännas igen just nu. Prova igen om en stund."
         Task { @MainActor [weak self] in
-            self?.fail(text)
+            self?.report(error, immediate: false)
         }
+    }
+}
+
+/// Matar en `SHSession` med mikrofonens ljud i ett format ShazamKit alltid
+/// godtar: PCM, mono, 48 kHz. Mikrofonens eget format rörs inte — tappen i
+/// `MusicAudioEngine` delas med lyssningsläget, och konverteringen sker här,
+/// för den här lyssnaren bara.
+///
+/// Lever på ljudtråden och håller sitt eget lås.
+private final class ShazamAudioFeed {
+    private let lock = NSLock()
+    private let session: SHSession
+    private let target: AVAudioFormat
+    private var converter: AVAudioConverter?
+    private var sourceFormat: AVAudioFormat?
+    /// Löpande bildrutor i målformatets takt, så att strömmen blir
+    /// sammanhängande och ShazamKit inte ser ett hopp i tiden.
+    private var sampleTime: AVAudioFramePosition = 0
+
+    init?(session: SHSession) {
+        guard let target = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                         sampleRate: 48_000,
+                                         channels: 1,
+                                         interleaved: false) else { return nil }
+        self.session = session
+        self.target = target
+    }
+
+    var targetDescription: String { "48000 Hz mono Float32" }
+
+    func feed(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let source = buffer.format
+        guard source.sampleRate > 0, source.channelCount > 0 else { return }
+
+        if sourceFormat != source {
+            converter = AVAudioConverter(from: source, to: target)
+            converter?.sampleRateConverterQuality = AVAudioQuality.high.rawValue
+            sourceFormat = source
+            sampleTime = 0
+        }
+        guard let converter else { return }
+
+        let ratio = target.sampleRate / source.sampleRate
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1024
+        guard capacity > 0,
+              let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity)
+        else { return }
+
+        var provided = false
+        var error: NSError?
+        let status = converter.convert(to: out, error: &error) { _, inputStatus in
+            if provided {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            provided = true
+            inputStatus.pointee = .haveData
+            return buffer
+        }
+        guard status != .error, out.frameLength > 0 else { return }
+
+        let time = AVAudioTime(sampleTime: sampleTime, atRate: target.sampleRate)
+        sampleTime += AVAudioFramePosition(out.frameLength)
+        session.matchStreamingBuffer(out, at: time)
     }
 }

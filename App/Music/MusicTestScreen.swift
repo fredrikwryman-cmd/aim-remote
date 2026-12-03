@@ -118,6 +118,25 @@ struct MusicTestScreen: View {
                     .multilineTextAlignment(.center)
             }
 
+            // TILLFÄLLIGT (direktiv 43). Den exakta felkoden och vilken väg
+            // som kördes, i liten text under beskedet. Tas bort med skärmen.
+            if let detail = recognizer.diagnosis {
+                Text(detail)
+                    .font(.system(size: 11, weight: .regular, design: .monospaced))
+                    .foregroundStyle(colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+            }
+            if let route = recognizer.route {
+                Text(route)
+                    .font(.system(size: 11, weight: .regular, design: .monospaced))
+                    .foregroundStyle(colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+            }
+
             if let song = recognizer.song {
                 result(song)
             }
