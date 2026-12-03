@@ -9,6 +9,10 @@ struct AiMRemoteApp: App {
     @AppStorage("tr.remote.theme") private var appearanceRaw = AppearanceMode.standard.rawValue
     @AppStorage("tr.remote.onboarded") private var onboarded = false
     @Environment(\.scenePhase) private var scenePhase
+    /// Kaninskärmen möter användaren vid varje kallstart och varje gång appen
+    /// kommer tillbaka från bakgrunden. UI-testerna startar appen med
+    /// `-tr.remote.onboarded` och hoppar då över den.
+    @State private var rabbitLocked = !RabbitLock.isSuppressed()
     #if CAST_TESTVIEW
     // Cast-prototypen: egen delegat, egen tjänst, ingen koppling till
     // TVConnection. Finns bara när CAST_TESTVIEW är kompilerad in.
@@ -70,6 +74,17 @@ struct AiMRemoteApp: App {
                         .zIndex(3)
                 }
                 #endif
+                // Ligger kvar i hierarkin även när den är dold, så att
+                // webbvyn inuti kaninen inte laddas om vid varje återkomst.
+                RabbitLockScreen(isLocked: rabbitLocked) {
+                    let motion = UIAccessibility.isReduceMotionEnabled
+                    withAnimation(.easeOut(duration: motion ? TRMotion.swap : TRMotion.push)) {
+                        rabbitLocked = false
+                    }
+                }
+                .opacity(rabbitLocked ? 1 : 0)
+                .allowsHitTesting(rabbitLocked)
+                .zIndex(4)
             }
             .task {
                 // Återanslutningen startar direkt, oavsett startskärmen.
@@ -90,6 +105,11 @@ struct AiMRemoteApp: App {
                     // Anslutningen behålls den stund iOS ger oss och stängs
                     // sedan snyggt. Inga omförsök medan appen ligger undan.
                     connection.sceneLeftForeground()
+                    // Kaninen läggs tillbaka medan skärmen är borta, så att
+                    // den möter användaren vid återkomsten. Låsningen sker
+                    // här och inte vid .active, så att ett kort .inactive
+                    // (Kontrollcenter, en systemruta) inte låser fjärren.
+                    if !RabbitLock.isSuppressed() { rabbitLocked = true }
                 default:
                     break
                 }

@@ -1,0 +1,171 @@
+import CoreMotion
+import SwiftUI
+import UIKit
+import WebKit
+
+/// Add the two Swift files and TechRabbit-Original.html to the V2 app target only.
+@available(iOS 16.0, *)
+public struct TechRabbitTiltView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let bundle: Bundle
+    private let isActive: Bool
+    private let recenterID: Int
+
+    public init(bundle: Bundle = .main, isActive: Bool = true, recenterID: Int = 0) {
+        self.bundle = bundle
+        self.isActive = isActive
+        self.recenterID = recenterID
+    }
+
+    public var body: some View {
+        RabbitWebSurface(bundle: bundle, running: isActive && scenePhase == .active && !reduceMotion,
+                         recenterID: recenterID)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+@available(iOS 16.0, *)
+@MainActor
+private struct RabbitWebSurface: UIViewRepresentable {
+    let bundle: Bundle
+    let running: Bool
+    let recenterID: Int
+
+    func makeCoordinator() -> RabbitDriver { RabbitDriver() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.TECHRABBIT_EMBEDDED = true;",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.underPageBackgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
+        view.scrollView.isScrollEnabled = false
+        view.isUserInteractionEnabled = false
+        context.coordinator.attach(view: view, bundle: bundle)
+        return view
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.update(running: running, recenterID: recenterID)
+    }
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: RabbitDriver) {
+        coordinator.detach()
+    }
+}
+
+@available(iOS 16.0, *)
+@MainActor
+private final class RabbitDriver: NSObject, WKNavigationDelegate {
+    private weak var view: WKWebView?
+    private var allowedURL: URL?
+    private let motion = CMMotionManager()
+    private var dynamics = RabbitTiltDynamics()
+    private var display: CADisplayLink?
+    private var loaded = false
+    private var running = false
+    private var pending = false
+    private var lastPose = SIMD4<Double>.zero
+    private var lastRecenter = 0
+
+    func attach(view: WKWebView, bundle: Bundle) {
+        self.view = view
+        view.navigationDelegate = self
+        guard let url = bundle.url(forResource: "TechRabbit-Original", withExtension: "html") else {
+            #if DEBUG
+            print("TechRabbit: missing TechRabbit-Original.html resource")
+            #endif
+            return
+        }
+        allowedURL = url
+        view.loadFileURL(url, allowingReadAccessTo: url)
+    }
+
+    func update(running: Bool, recenterID: Int) {
+        self.running = running
+        if lastRecenter != recenterID {
+            dynamics.recenter()
+            lastRecenter = recenterID
+        }
+        reconcile()
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let allowed = navigationAction.request.url?.standardizedFileURL == allowedURL?.standardizedFileURL
+        decisionHandler(allowed && allowedURL != nil ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loaded = true
+        reconcile()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loaded = false
+        pending = false
+        stop()
+        if let url = allowedURL { webView.loadFileURL(url, allowingReadAccessTo: url) }
+    }
+
+    private func reconcile() {
+        guard loaded, running, motion.isDeviceMotionAvailable else {
+            if display != nil { stop() }
+            return
+        }
+        guard display == nil else { return }
+        dynamics = RabbitTiltDynamics()
+        motion.deviceMotionUpdateInterval = 1.0 / 60
+        motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
+        let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        link.add(to: .main, forMode: .common)
+        display = link
+    }
+
+    @objc private func frame(_ clock: CADisplayLink) {
+        guard let g = motion.deviceMotion?.gravity, let view else { return }
+        let orientation = view.window?.windowScene?.interfaceOrientation ?? .portrait
+        let sample: SIMD3<Double>
+        switch orientation {
+        case .landscapeLeft: sample = SIMD3(-g.y, g.x, g.z)
+        case .landscapeRight: sample = SIMD3(g.y, -g.x, g.z)
+        case .portraitUpsideDown: sample = SIMD3(-g.x, -g.y, g.z)
+        default: sample = SIMD3(g.x, g.y, g.z)
+        }
+        let pose = dynamics.ingest(gravity: sample, screenOrientation: orientation.rawValue,
+                                   delta: clock.targetTimestamp - clock.timestamp)
+        let value = SIMD4(pose.head.x, pose.head.y, pose.ears.x, pose.ears.y)
+        let difference = value - lastPose
+        guard !pending, max(abs(difference.x), abs(difference.y),
+                            abs(difference.z), abs(difference.w)) > 0.0007 else { return }
+        lastPose = value
+        pending = true
+        view.evaluateJavaScript("window.techRabbitPose?.(\(value.x),\(value.y),\(value.z),\(value.w));") {
+            [weak self] _, _ in self?.pending = false
+        }
+    }
+
+    private func stop() {
+        display?.invalidate()
+        display = nil
+        motion.stopDeviceMotionUpdates()
+        lastPose = .zero
+        view?.evaluateJavaScript("window.techRabbitPose?.(0,0,0,0);", completionHandler: nil)
+    }
+
+    func detach() {
+        stop()
+        view?.stopLoading()
+        view?.navigationDelegate = nil
+        view = nil
+        allowedURL = nil
+    }
+}
