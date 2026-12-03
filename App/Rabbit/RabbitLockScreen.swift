@@ -154,8 +154,19 @@ struct RabbitLockScreen: View {
 
     private func tapped() {
         guard isLocked else { return }
+        let unlocking = counter.register(at: ProcessInfo.processInfo.systemUptime)
         pulse()
-        if counter.register(at: ProcessInfo.processInfo.systemUptime) { unlock() }
+        // Tick och puls går i samma ögonblick: båda ligger här, i samma
+        // synkrona vända. Tryck ett och två får ticket. Tredje trycket, det
+        // som låser upp, får bara upplåsningens felhaptik och inget tick,
+        // så att de två inte krockar i haptikens 80-millisekundersgrind.
+        // TRHaptics läser raden Knappvibration i Inställningar, precis som
+        // all annan haptik i appen.
+        if unlocking {
+            unlock()
+        } else {
+            TRHaptics.play(.key)
+        }
     }
 
     /// Mycket snabb puls vid varje tryck: 6 % större och direkt tillbaka,
