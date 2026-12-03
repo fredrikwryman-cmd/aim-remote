@@ -173,7 +173,7 @@ struct RemoteScreen: View {
     /// Leveransens egna ikoner. De ligger som vektorer i tillgångarna med
     /// 24 × 24 viewBox, så ramen är ikonens storlek i punkter rakt av.
     /// Färgen kommer från knappen de sitter i.
-    static func icon(_ name: String, _ size: CGFloat) -> some View {
+    nonisolated static func icon(_ name: String, _ size: CGFloat) -> some View {
         Image(name)
             .renderingMode(.template)
             .resizable()

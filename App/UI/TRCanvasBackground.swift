@@ -201,6 +201,7 @@ final class TRShineMotion: ObservableObject {
 
 // MARK: - Vyn
 
+@MainActor
 struct TRCanvasBackground: View {
     /// Sant bara när fjärren syns och appen är aktiv.
     var motionActive: Bool = true
@@ -266,7 +267,7 @@ struct TRCanvasBackground: View {
     /// Glansbandet. Ritas en gång och flyttas sedan med offset och
     /// opacitet, så varje bildruta bara blir en förflyttning.
     private func shine(_ spec: TRCanvas.Spec) -> some View {
-        let s = TRCanvas.Shine
+        let s = TRCanvas.Shine.self
         let p = reduceMotion ? s.center : motion.position
         let fade = reduceMotion ? 1 : motion.fade
         return Rectangle()
