@@ -1,0 +1,107 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TechRabbit • 3D-lutning (ljus)</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:light;--muted:#5d6b73;--accent:#16a34a} body{margin:0;background:#eef1f6;color:#101820;font:15px/1.5 system-ui,sans-serif}
+main{width:min(1100px,100%);margin:auto;padding:36px 24px} header{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:20px} h1{font-size:clamp(28px,6vw,48px);letter-spacing:-.06em;line-height:1;margin:7px 0 0} .tag,.hint,.axis span{color:var(--muted)} .tag{font:12px ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase}.tag.green{color:var(--accent)}
+.scene{display:grid;grid-template-columns:1fr 250px;border:1px solid #d3dbe2;border-radius:22px;overflow:hidden;background:#f7f9fb}.stage{position:relative;min-width:0;height:clamp(410px,64vh,650px);background:repeating-linear-gradient(90deg,transparent 0 39px,#5d6b7310 39px 40px),repeating-linear-gradient(0deg,transparent 0 39px,#5d6b7310 39px 40px),radial-gradient(ellipse at 50% 46%,#ffffff 0%,#eef2f6 48%,#dde3ea 90%)}
+.stage:before{content:'';position:absolute;inset:auto 0 10%;height:12%;background:radial-gradient(ellipse,#0002,transparent 49%);pointer-events:none}
+canvas{position:relative;width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}.tip{position:absolute;bottom:15px;left:18px;pointer-events:none;color:#b5c3bb;font-size:12px}
+aside{padding:27px 19px;border-left:1px solid #d3dbe2}.controls{display:grid;gap:14px}.axis{display:grid;grid-template-columns:1fr auto;gap:4px}.axis input{grid-column:span 2;width:100%;accent-color:var(--accent)}output{font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace;color:var(--accent)}button{padding:9px 13px;border:1px solid #c5cfd7;border-radius:9px;background:#ffffff;color:#101820;font:inherit;cursor:pointer}button.primary{color:#ffffff;background:var(--accent);border-color:var(--accent);font-weight:650}button:focus-visible,canvas:focus-visible,input:focus-visible{outline:2px solid #16a34a;outline-offset:-2px}.hint{font-size:13px;margin:18px 0 0}
+#fallback{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none}
+@media(max-width:700px){main{padding:24px 12px}.scene{grid-template-columns:1fr}.stage{height:clamp(300px,54svh,510px)}aside{border-left:0;border-top:1px solid #293630;padding:17px}.controls{grid-template-columns:1fr 1fr}.hint{margin-top:12px}header{align-items:center}}
+
+html.embed,html.embed body{background:transparent;overflow:hidden}
+.embed main,.embed .scene,.embed .stage{margin:0;padding:0;width:100vw;height:100dvh;display:block;max-width:none;min-height:0;border:0;border-radius:0;background:transparent}
+.embed .stage:before,.embed header,.embed aside,.embed .tip{display:none}
+.embed canvas{cursor:default}
+</style>
+<main><header><div><div class="tag green">TechRabbit Remote • V2</div><h1>3D-lutning</h1></div><div class="tag">Ljus kanin</div></header>
+<section class="scene"><div class="stage"><canvas id="viewport" tabindex="0" aria-label="3D-kanin. Dra i bilden eller använd piltangenterna." aria-describedby="hint"></canvas><img id="fallback" alt="Kaninens neutrala läge"><div class="tip" id="status">Originalets färger • 3D från djupkartan</div></div>
+<aside><div class="controls">
+<label class="axis"><span>Sida till sida</span><output id="ox">0°</output><input id="sx" type="range" min="-20" max="20" value="0" step="1"></label>
+<label class="axis"><span>Upp och ned</span><output id="oy">0°</output><input id="sy" type="range" min="-32" max="32" value="0" step="1"></label>
+<button id="play" class="primary" aria-pressed="false">Spela rörelsetest</button><button id="reset">Till neutralt läge</button></div>
+<p class="hint" id="hint">Dra i bilden eller använd reglagen. Rörelsetestet visar även diagonalerna och hur öronen följer med.</p></aside></section></main>
+<script>
+"use strict";
+const q=id=>document.getElementById(id),canvas=q('viewport'),status=q('status'),sx=q('sx'),sy=q('sy'),play=q('play');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const embedded=window.TECHRABBIT_EMBEDDED===true;
+if(embedded)document.documentElement.classList.add('embed');
+const fallback=q('fallback');fallback.src='data:image/png;base64,%%TEXTURE%%';
+const geometry='%%MESH%%', meta=%%META%%;
+let target=[0,0],head=[0,0],lag=[0,0],mode=0,stamp=0,drag=null,previous=0,nativePose=[0,0,0,0],dirty=true;
+const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+window.techRabbitPose=(x,y,ex,ey)=>{nativePose=[x,y,ex,ey].map(v=>Number.isFinite(v)?clamp(v,-1,1):0);dirty=true};
+function set(x,y){target=[clamp(x,-20,20),clamp(y,-32,32)];sx.value=Math.round(target[0]);sy.value=Math.round(target[1]);q('ox').value=sx.value+'°';q('oy').value=sy.value+'°'}
+function demo(on){mode=on?1:0;stamp=performance.now();play.textContent=on?'Pausa rörelsetest':'Spela rörelsetest';play.setAttribute('aria-pressed',String(on))}
+for(const s of [sx,sy])s.addEventListener('input',()=>{demo(false);set(+sx.value,+sy.value)});
+q('reset').onclick=()=>{demo(false);set(0,0)};play.onclick=()=>demo(!mode);
+canvas.addEventListener('pointerdown',e=>{demo(false);canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,...target]});
+canvas.addEventListener('pointermove',e=>{if(drag)set(drag[2]+(e.clientX-drag[0])*.25,drag[3]-(e.clientY-drag[1])*.25)});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,()=>{drag=null});
+canvas.addEventListener('keydown',e=>{const d={ArrowLeft:[-4,0],ArrowRight:[4,0],ArrowUp:[0,4],ArrowDown:[0,-4],Home:[-target[0],-target[1]]}[e.key];if(d){e.preventDefault();demo(false);set(target[0]+d[0],target[1]+d[1])}});
+let gl;
+function fallbackView(error){if(error)console.error(error);fallback.style.display='block';status.textContent='WebGL saknas • visar originalbilden';for(const el of [sx,sy,play,q('reset')])el.disabled=true}
+async function start(){
+ await fallback.decode();
+ gl=canvas.getContext('webgl',{alpha:true,antialias:true,preserveDrawingBuffer:true,premultipliedAlpha:false});
+ if(!gl)throw Error('WebGL saknas');
+ const sh=(t,s)=>{let b=gl.createShader(t);gl.shaderSource(b,s);gl.compileShader(b);if(!gl.getShaderParameter(b,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(b));return b}
+ const p=gl.createProgram();
+ gl.attachShader(p,sh(gl.VERTEX_SHADER,`
+ attribute vec3 aPos,aNormal;attribute vec2 aUV;uniform vec2 head,ear;uniform float aspect;
+ varying vec3 normal;varying vec2 uv;
+ vec3 rx(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
+ vec3 ry(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
+ vec3 rz(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);}
+ vec3 rotate(vec3 p){return rz(ry(rx(p,-head.y*.43),head.x*.55),-head.x*.14);}
+ void main(){vec3 a=aPos,n=aNormal;uv=aUV;
+   vec3 ep=vec3(.49*sign(a.x),.90,-.05);
+   float w=smoothstep(.88,1.40,a.y)*smoothstep(.23,.44,abs(a.x));
+   a=rz(rx(a-ep,ear.y*.105*w),ear.x*.085*w)+ep;
+   n=rz(rx(n,ear.y*.105*w),ear.x*.085*w);
+   vec3 surf=rotate(a-vec3(0.,.32,0.))+vec3(head.x*.10,.32+head.y*.075,0.);
+   normal=rotate(n);vec3 v=surf-vec3(0.,.80,0.);
+   float fit=.445*min(1.,aspect/.78);
+   gl_Position=vec4(fit*v.x/aspect,fit*v.y,-v.z*.24,1.);
+ }`));
+ gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`
+ precision highp float;uniform sampler2D photo;uniform float front;
+ varying vec3 normal;varying vec2 uv;
+ void main(){
+   if(front>.5){vec4 c=texture2D(photo,uv);if(c.a<.025)discard;gl_FragColor=c;}
+   else{vec3 n=normalize(normal);float k=max(0.,dot(n,normalize(vec3(-.2,.55,.72))));
+     float edge=pow(1.-abs(n.z),2.);gl_FragColor=vec4(vec3(.70,.72,.75)+k*.17-edge*.10,1.);}
+ }`));
+ gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+ gl.useProgram(p);
+ const b=Uint8Array.from(atob(geometry),v=>v.charCodeAt(0)),buf=gl.createBuffer(),ix=gl.createBuffer(),tex=gl.createTexture();
+ gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,b.subarray(0,meta.fOffset),gl.STATIC_DRAW);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ix);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,b.subarray(meta.fOffset),gl.STATIC_DRAW);
+ gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,fallback);
+ for(const id of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,id,gl.CLAMP_TO_EDGE);
+ for(const id of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,id,gl.LINEAR);
+ for(const [k,size,off] of [['aPos',3,0],['aNormal',3,12],['aUV',2,24]]){const a=gl.getAttribLocation(p,k);
+ gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,32,off);}
+ gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+ const u={};for(const k of ['head','ear','aspect','front','photo'])u[k]=gl.getUniformLocation(p,k);gl.uniform1i(u.photo,0);
+ const poses=[[0,0],[20,0],[-20,0],[0,32],[0,-32],[20,25],[-20,-25],[-20,25],[20,-25],[0,0]];
+ function draw(t){let dt=previous?clamp((t-previous)/1000,.001,.06):1/60;previous=t;
+  if(mode){const phase=Math.max(0,(t-stamp)/1080);if(phase>=poses.length-1){demo(false);set(0,0)}else{let i=Math.floor(phase),u=phase-i;u=u*u*(3-2*u);set(...poses[i].map((x,k)=>x+(poses[i+1][k]-x)*u));}}
+  const response=x=>Math.sign(x)*Math.max(0,(Math.abs(x)-1.5)/30.5);
+  for(let i=0;i<2;i++){if(reduced.matches&&!mode){head[i]=lag[i]=response(target[i]);}else{head[i]+=(response(target[i])-head[i])*(1-Math.exp(-dt/.105));lag[i]+=(head[i]-lag[i])*(1-Math.exp(-dt/.145));}}
+  let d=Math.min(devicePixelRatio,2),w=Math.max(1,Math.round(canvas.clientWidth*d)),h=Math.max(1,Math.round(canvas.clientHeight*d));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;dirty=true;}
+  if(!embedded||dirty){dirty=false;gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniform2f(u.head,...(embedded?nativePose.slice(0,2):head));gl.uniform2f(u.ear,...(embedded?nativePose.slice(2):[lag[0]-head[0],lag[1]-head[1]]));gl.uniform1f(u.aspect,w/h);
+  gl.uniform1f(u.front,0);gl.drawElements(gl.TRIANGLES,meta.back,gl.UNSIGNED_SHORT,meta.bOffset-meta.fOffset);
+  gl.uniform1f(u.front,1);gl.drawElements(gl.TRIANGLES,meta.front,gl.UNSIGNED_SHORT,0);
+  document.documentElement.dataset.rendered='true';}
+  requestAnimationFrame(draw);}
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallbackView();});
+ requestAnimationFrame(draw);
+}
+start().catch(fallbackView);
+</script></html>

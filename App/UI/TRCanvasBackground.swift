@@ -84,6 +84,20 @@ enum TRCanvas {
         static let length: CGFloat = 3200
         static let blur: CGFloat = 9
 
+        /// Tvärgradientens ljusaste punkt ligger på 0,12 av bredden, alltså
+        /// 197,6 pt från bandets geometriska mitt. Utan den här förskjutningen
+        /// hamnar ljuspunkten på (28, 316) i vila, långt ut åt vänster, och
+        /// rörelsen tar slut åt ena hållet. Bandet flyttas därför så att
+        /// ljuspunkten står i (195, 422) när lutningen är lika med baslinjen.
+        /// Riktning, utslag, utjämning och opacitet är oförändrade.
+        static let corePosition: CGFloat = 0.12
+        static var coreOffset: CGSize {
+            let inset = (0.5 - corePosition) * width       // 197,6 pt
+            let a = angle * .pi / 180
+            return CGSize(width: inset * CGFloat(cos(a)),
+                          height: inset * CGFloat(sin(a)))
+        }
+
         /// Tvärgradienten över bandets bredd. Skarp framkant.
         static let cross: [Gradient.Stop] = [
             .init(color: .white.opacity(0), location: 0),
@@ -282,7 +296,8 @@ struct TRCanvasBackground: View {
             .blur(radius: s.blur)
             .rotationEffect(.degrees(s.angle))
             .frame(width: TRCanvas.design.width, height: TRCanvas.design.height)
-            .offset(x: p.x - s.center.x, y: p.y - s.center.y)
+            .offset(x: p.x - s.center.x + s.coreOffset.width,
+                    y: p.y - s.center.y + s.coreOffset.height)
             .opacity(spec.shinePeak * fade)
     }
 }

@@ -484,10 +484,35 @@ final class TVConnection: ObservableObject {
                     if awaitingVoice { try beginAudio(id) }
                 case .rejected: notice = "TV:n kunde inte utföra det senaste kommandot."
                 case .textAvailable: break
+                case .deviceInfo(let vendor, let model):
+                    // TV:n har sagt vad den är. Namnet ersätter nätverksnamnet
+                    // och sparas med TV:n, så det syns direkt nästa gång.
+                    if let name = Self.displayName(vendor: vendor, model: model),
+                       name != tvName {
+                        tvName = name
+                        if let id = store.tv(host: host)?.id {
+                            store.rename(id: id, to: name)
+                            refreshSaved()
+                        }
+                        UserDefaults.standard.set(name, forKey: "tv.name")
+                        log("TV", name)
+                    }
                 }
             }
             if ready { armDeadline(seconds: 60) }
         }
+    }
+
+    /// Märke och modell som TV:n skickar, hopsatta till ett namn: "TCL 43P635".
+    /// Saknas modellen behålls nätverksnamnet, alltså nil härifrån. Börjar
+    /// modellen redan med märket sätts det inte dit två gånger.
+    static func displayName(vendor: String, model: String) -> String? {
+        let v = vendor.trimmingCharacters(in: .whitespacesAndNewlines)
+        let m = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !m.isEmpty else { return nil }
+        guard !v.isEmpty else { return m }
+        if m.lowercased().hasPrefix(v.lowercased()) { return m }
+        return "\(v) \(m)"
     }
 
     func toggleVoice() async {

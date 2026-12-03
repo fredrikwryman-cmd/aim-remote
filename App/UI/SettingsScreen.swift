@@ -129,17 +129,17 @@ struct SettingsScreen: View {
     private var hero: some View {
         let colors = TR.Colors.of(scheme)
         let shape = RoundedRectangle(cornerRadius: TR.Radius.hero, style: .continuous)
-        let tile = RoundedRectangle(cornerRadius: TR.Radius.heroIcon, style: .continuous)
         return Button {
             openPanel(.help)
         } label: {
             HStack(spacing: 18) {
-                Image(systemName: "appletvremote.gen4.fill")
-                    .font(.system(size: 32))
-                    .foregroundStyle(colors.accent)
+                // Kaninen har tagit den gröna rutans plats, i rutans
+                // storlek och på rutans plats. Samma lutning som på
+                // låsskärmen och i fjärrens huvud: samma vy, samma sida.
+                // Den ritas bara när Inställningar ligger överst — på
+                // fjärrfliken finns den här vyn inte alls.
+                heroRabbit
                     .frame(width: TR.Size.heroIcon, height: TR.Size.heroIcon)
-                    .background(tile.fill(colors.accent.opacity(scheme == .dark ? 0.16 : 0.20)))
-                    .overlay(tile.stroke(colors.accent.opacity(0.30), lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Tech Rabbit Remote")
@@ -165,6 +165,14 @@ struct SettingsScreen: View {
         }
         .buttonStyle(TRPressStyle())
         .accessibilityLabel("Tech Rabbit Remote, Din TV. Din kontroll.")
+    }
+
+    /// Kaninen i kortet. Webbytan är större än den ritade kaninen, så den
+    /// skalas efter kaninens höjd och klipps mot rutans ram.
+    private var heroRabbit: some View {
+        let surface = TechRabbitTiltView.surface(forDrawnHeight: TR.Size.heroIcon)
+        return TechRabbitTiltView(isActive: true, light: scheme != .dark)
+            .frame(width: surface.width, height: surface.height)
     }
 }
 

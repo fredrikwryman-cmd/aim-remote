@@ -22,6 +22,9 @@ struct RabbitLockScreen: View {
     var onUnlock: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Vilket tema appen visar. Ljust tema får den ljusa kaninen, den ljusa
+    /// bakgrunden och en mörk statusrad; mörkt är oförändrat.
+    @Environment(\.colorScheme) private var scheme
     @State private var counter = RabbitUnlockCounter()
     @State private var glowing = false
     @State private var beat: CGFloat = 1
@@ -75,7 +78,7 @@ struct RabbitLockScreen: View {
             ZStack {
                 RemoteBackground()
                 glow(in: size)
-                TechRabbitTiltView(isActive: isLocked)
+                TechRabbitTiltView(isActive: isLocked, light: scheme != .dark)
                     .frame(width: surfaceWidth, height: surfaceHeight)
                     // Pulsen är en ren transform och rör inte layouten.
                     .scaleEffect(beat)
@@ -85,12 +88,11 @@ struct RabbitLockScreen: View {
             }
             .frame(width: size.width, height: size.height)
         }
-        .background(TR.Colors.dark.background)
+        .background(TR.Colors.of(scheme).background)
         // Ingenting i lagret får hänga utanför skärmens kanter. Klippningen
         // ligger före ignoresSafeArea, annars klipps den utvidgade ytan bort.
         .clipped()
         .ignoresSafeArea()
-        .environment(\.colorScheme, .dark)
         .accessibilityHidden(!isLocked)
         // Statusraden ska vara ljus medan kaninen ligger uppe. Önskemålet
         // skickas från en egen liten vy som bara finns då, i stället för att
@@ -103,7 +105,7 @@ struct RabbitLockScreen: View {
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(scheme == .dark ? .dark : .light)
             }
         }
         .onChange(of: isLocked) { locked in
@@ -119,7 +121,7 @@ struct RabbitLockScreen: View {
     /// mot mörkt långt innan skärmens kant. Ingen skarp ring. Den syns hela
     /// tiden medan skärmen är uppe och blir starkare vid upplåsning.
     private func glow(in size: CGSize) -> some View {
-        let accent = TR.Colors.dark.accent
+        let accent = TR.Colors.of(scheme).accent
         let strength: Double = glowing ? 1.9 : 1.0
         return RadialGradient(
             gradient: Gradient(stops: [

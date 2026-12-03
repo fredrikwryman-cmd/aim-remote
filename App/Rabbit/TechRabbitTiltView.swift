@@ -13,16 +13,34 @@ public struct TechRabbitTiltView: View {
     private let bundle: Bundle
     private let isActive: Bool
     private let recenterID: Int
+    private let light: Bool
 
-    public init(bundle: Bundle = .main, isActive: Bool = true, recenterID: Int = 0) {
+    /// `light` väljer den ljusa sidan, som har samma modell och samma lutning
+    /// som den mörka men ljus bakgrund och vit kanin.
+    public init(bundle: Bundle = .main, isActive: Bool = true, recenterID: Int = 0,
+                light: Bool = false) {
         self.bundle = bundle
         self.isActive = isActive
         self.recenterID = recenterID
+        self.light = light
+    }
+
+    /// Den ritade kaninens andel av webbytan, mätt i scenens vertexdata
+    /// (direktiv 32). Ytan är alltid större än kaninen i den.
+    public static let drawnWidthShare: CGFloat = 0.50941
+    public static let drawnHeightShare: CGFloat = 0.75753
+    public static let aspect: CGFloat = 190.0 / 180.0
+
+    /// Den webbyta som behövs för att den ritade kaninen ska bli så här hög.
+    public static func surface(forDrawnHeight height: CGFloat) -> CGSize {
+        let h = height / drawnHeightShare
+        return CGSize(width: h / aspect, height: h)
     }
 
     public var body: some View {
         RabbitWebSurface(bundle: bundle, running: isActive && scenePhase == .active && !reduceMotion,
-                         recenterID: recenterID)
+                         recenterID: recenterID,
+                         resource: light ? "TechRabbit-Ljus" : "TechRabbit-Original")
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -34,6 +52,7 @@ private struct RabbitWebSurface: UIViewRepresentable {
     let bundle: Bundle
     let running: Bool
     let recenterID: Int
+    let resource: String
 
     func makeCoordinator() -> RabbitDriver { RabbitDriver() }
 
@@ -50,12 +69,13 @@ private struct RabbitWebSurface: UIViewRepresentable {
         view.scrollView.backgroundColor = .clear
         view.scrollView.isScrollEnabled = false
         view.isUserInteractionEnabled = false
-        context.coordinator.attach(view: view, bundle: bundle)
+        context.coordinator.attach(view: view, bundle: bundle, resource: resource)
         return view
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        context.coordinator.update(running: running, recenterID: recenterID)
+        context.coordinator.update(running: running, recenterID: recenterID,
+                                   resource: resource, bundle: bundle)
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: RabbitDriver) {
@@ -77,20 +97,32 @@ private final class RabbitDriver: NSObject, WKNavigationDelegate {
     private var lastPose = SIMD4<Double>.zero
     private var lastRecenter = 0
 
-    func attach(view: WKWebView, bundle: Bundle) {
+    private var resource = ""
+
+    func attach(view: WKWebView, bundle: Bundle, resource: String) {
         self.view = view
         view.navigationDelegate = self
-        guard let url = bundle.url(forResource: "TechRabbit-Original", withExtension: "html") else {
+        load(resource: resource, bundle: bundle)
+    }
+
+    /// Laddar sidan. Byter temat blir det en ny fil, och då laddas den om.
+    private func load(resource: String, bundle: Bundle) {
+        guard let view else { return }
+        guard let url = bundle.url(forResource: resource, withExtension: "html") else {
             #if DEBUG
-            print("TechRabbit: missing TechRabbit-Original.html resource")
+            print("TechRabbit: missing \(resource).html resource")
             #endif
             return
         }
+        self.resource = resource
+        loaded = false
+        stop()
         allowedURL = url
         view.loadFileURL(url, allowingReadAccessTo: url)
     }
 
-    func update(running: Bool, recenterID: Int) {
+    func update(running: Bool, recenterID: Int, resource: String, bundle: Bundle) {
+        if resource != self.resource { load(resource: resource, bundle: bundle) }
         self.running = running
         if lastRecenter != recenterID {
             dynamics.recenter()

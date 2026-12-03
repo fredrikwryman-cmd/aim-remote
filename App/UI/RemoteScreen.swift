@@ -17,6 +17,9 @@ struct RemoteScreen: View {
     var openPanel: (Panel) -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Driver statusradens lugna andning när TV:n är ansluten.
+    @State private var breathing = false
 
     /// De vertikala måtten. Är HELA skärmens höjd under 700 pt krymps bara
     /// höjderna, enligt avsnittet Andra skärmstorlekar i byggdirektivet.
@@ -153,7 +156,6 @@ struct RemoteScreen: View {
             let keysWidth = min(TR.D.Space.keysWidth, size.width)
             VStack(spacing: 0) {
                 header(m)
-                status(m).padding(.top, m.statusTop)
                 keys(m)
                     .frame(width: keysWidth)
                     .padding(.top, m.keysTop)
@@ -185,11 +187,17 @@ struct RemoteScreen: View {
 
     private func header(_ m: Metrics) -> some View {
         let p = TR.D.Palette.of(scheme)
-        return HStack(spacing: TR.D.Space.headerGap) {
+        // Huvudet bär nu både TV-namnet och statusraden. Ramen är lika hög
+        // som rubrikraden plus den gamla statusradens plats, så knappområdet
+        // börjar på samma y som förut: 59 + 52 + 8 + 34 + 11 = 164.
+        return HStack(alignment: .top, spacing: TR.D.Space.headerGap) {
             TouchPowerKey(size: m.power) { connection.press(.power) }
                 .accessibilityLabel("Slå på eller av TV:n")
+                // Strömknappen står kvar mitt i rubrikraden, inte mitt i den
+                // högre ramen: 55 centrerad i 52 ger överkant 57,5.
+                .padding(.top, (m.headerHeight - m.power) / 2)
 
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 1) {
                 // TV-namnet kommer alltid från anslutningen, aldrig fast text.
                 Text(connection.tvName)
                     .font(TR.D.Font.tvName)
@@ -198,74 +206,77 @@ struct RemoteScreen: View {
                     .foregroundStyle(p.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Text("Tech Rabbit Remote")
-                    .font(TR.D.Font.headerSubtitle)
-                    .trLabelScaling()
-                    .foregroundStyle(p.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                // Statusraden står direkt under namnet, på den plats
+                // "Tech Rabbit Remote" hade.
+                statusLine(m)
             }
+            .padding(.top, 4.5)
 
             Spacer(minLength: 8)
 
-            // Etiketten "Välj TV" ligger kvar, se rapporten: designen vill
-            // kalla den "TV och anslutning", men befintliga tester letar upp
-            // knappen på den gamla etiketten och de får inte ändras.
+            // Kaninen har tagit TV-ikonens plats och gör exakt det ikonen
+            // gjorde. Etiketten "Välj TV" ligger kvar, se rapporten:
+            // designen vill kalla den "TV och anslutning", men befintliga
+            // tester letar upp knappen på den gamla etiketten.
             Button {
                 openPanel(.chooseTV)
             } label: {
-                Self.icon("tv", m.tvIcon)
-                    .foregroundStyle(p.icon)
+                headRabbit(m)
                     .frame(width: m.tvHit.width, height: m.tvHit.height)
                     .contentShape(Rectangle())
             }
             .buttonStyle(TRPressStyle())
             .accessibilityLabel("Välj TV")
             .panelSource(.chooseTV)
+            .padding(.top, 4)
         }
         .padding(.leading, TR.D.Space.headerLeading)
         .padding(.trailing, TR.D.Space.headerTrailing)
-        .frame(height: m.headerHeight)
+        .frame(height: m.headerHeight + m.statusTop + m.statusHeight, alignment: .top)
+    }
+
+    /// Den lilla kaninen uppe till höger. Samma lutning, samma spegling och
+    /// samma tak som på låsskärmen: det är samma vy och samma sida. Ingen
+    /// glöd och ingen puls här. Den ritas bara när fjärren är uppe — ligger
+    /// Inställningar överst finns den här vyn inte alls.
+    private func headRabbit(_ m: Metrics) -> some View {
+        let surface = TechRabbitTiltView.surface(forDrawnHeight: m.tvIcon)
+        return TechRabbitTiltView(isActive: true, light: scheme != .dark)
+            .frame(width: surface.width, height: surface.height)
     }
 
     // MARK: - Statusrad
 
-    private func status(_ m: Metrics) -> some View {
+    /// Punkt och text direkt under TV-namnet. Ansluten andas: punkten och
+    /// texten tonar lugnt upp och ned, ungefär två sekunder per puls. Övriga
+    /// statusar står stilla, och med Minska rörelse står allt stilla.
+    private func statusLine(_ m: Metrics) -> some View {
         let p = TR.D.Palette.of(scheme)
         let connected = state == .connected
+        let pulsing = connected && !reduceMotion
         return HStack(spacing: TR.D.Space.statusDotGap) {
-            HStack(spacing: TR.D.Space.statusDotGap) {
-                Circle()
-                    .fill(dotColor(p))
-                    .frame(width: TR.D.Size.statusDot, height: TR.D.Size.statusDot)
-                Text(state.text)
-                    .font(connected ? m.statusFont : TR.D.Font.statusOff)
-                    .tracking(connected ? TR.D.Font.statusTracking : 0)
-                    .trLabelScaling()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(textColor(p))
-            }
-            // VoiceOver läser hela statusen, inte bara ordet. Beteendet är
-            // oförändrat sedan före ombyggnaden; byggdirektivet säger
-            // ingenting om statusraden i sitt VoiceOver-avsnitt.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spokenStatus)
-
-            Spacer(minLength: 8)
-
-            // Ansluten: ingen knapp, enligt byggdirektivet.
-            if !connected {
-                TouchConnectPill(title: state.pill) { openPanel(.chooseTV) }
-                    .disabled(state == .connecting)
-                    .accessibilityLabel(state == .disconnected ? "Anslut till TV" : state.pill)
-                    .transition(.opacity)
-            }
+            Circle()
+                .fill(dotColor(p))
+                .frame(width: TR.D.Size.statusDot, height: TR.D.Size.statusDot)
+            Text(state.text)
+                .font(connected ? m.statusFont : TR.D.Font.statusOff)
+                .tracking(connected ? TR.D.Font.statusTracking : 0)
+                .trLabelScaling()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(textColor(p))
+            Spacer(minLength: 0)
         }
-        .padding(.leading, TR.D.Space.statusLeading)
-        .padding(.trailing, TR.D.Space.statusTrailing)
-        .frame(height: m.statusHeight)
+        .opacity(pulsing && breathing ? 0.45 : 1)
+        .animation(pulsing
+                   ? .easeInOut(duration: 1).repeatForever(autoreverses: true)
+                   : .easeInOut(duration: TRMotion.swap),
+                   value: breathing)
         .animation(.easeInOut(duration: TRMotion.swap), value: state)
+        .onAppear { breathing = true }
+        // VoiceOver läser hela statusen, inte bara ordet.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenStatus)
     }
 
     private func dotColor(_ p: TR.D.Palette) -> Color {

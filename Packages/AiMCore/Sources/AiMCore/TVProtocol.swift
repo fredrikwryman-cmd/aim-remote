@@ -52,6 +52,9 @@ public struct PairingExchange {
 
 public enum RemoteEvent {
     case started(Bool), textAvailable, voiceSession(UInt64), rejected
+    /// Märke och modell som TV:n själv skickar i sin enhetsinformation under
+    /// handskakningen. Bara avläst; ingenting som skickas till TV:n ändras.
+    case deviceInfo(vendor: String, model: String)
 }
 
 public struct RemoteExchange {
@@ -73,6 +76,16 @@ public struct RemoteExchange {
         if let cfg = try m.child(1) {
             features &= cfg.number(1)
             guard features & 2 != 0 else { throw WireError.unexpectedMessage }
+            // TV:ns egen enhetsinformation ligger i fält 2 av konfigurationen,
+            // med samma form som den vi svarar med nedan: fält 1 modell,
+            // fält 2 tillverkare. Vi läser den bara.
+            if let info = try cfg.child(2) {
+                let model = info.string(1) ?? ""
+                let vendor = info.string(2) ?? ""
+                if !model.isEmpty || !vendor.isEmpty {
+                    events.append(.deviceInfo(vendor: vendor, model: model))
+                }
+            }
             let info = Proto.text(1, "iPhone") + Proto.text(2, "AiM") + Proto.uint(3, 1)
                 + Proto.text(4, "1") + Proto.text(5, "aim.remote")
                 + Proto.text(6, appVersion)
