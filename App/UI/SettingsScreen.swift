@@ -13,6 +13,11 @@ struct SettingsScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Punkt 16: rubriken krymper in i toppfältet när sidan scrollas.
     @State private var scrolled: CGFloat = 0
+    // TILLFÄLLIGT (direktiv 41): musikfunktionens testskärm. Motorn lever så
+    // länge Inställningar ligger överst; byter man flik stängs mikrofonen.
+    // Raden nedan och MusicTestScreen ska ersättas av Fredriks design.
+    @StateObject private var music = MusicCenter()
+    @State private var musicOpen = false
 
     private let space = "trSettingsScroll"
 
@@ -72,6 +77,13 @@ struct SettingsScreen: View {
                                 .tint(colors.accent)
                         }
                     )
+                    TRDivider()
+                    // TILLFÄLLIGT (direktiv 41). Raden finns bara för att
+                    // Fredrik ska kunna prova låtigenkänningen på telefonen
+                    // och tas bort när den riktiga knappen är designad.
+                    SettingsRow(icon: "music.note", title: "Testa låtigenkänning") {
+                        musicOpen = true
+                    }
                 }
                 .trCard()
                 .padding(.top, 22)
@@ -89,6 +101,15 @@ struct SettingsScreen: View {
         .coordinateSpace(name: space)
         .onPreferenceChange(SettingsScrollKey.self) { scrolled = $0 }
         .overlay(alignment: .top) { topBar }
+        // TILLFÄLLIGT (direktiv 41). Skärmen ligger som ett lager över
+        // Inställningar, inte som ett blad: då stannar kaninlåset och
+        // flikfältet där de är, och bakgrunden är appens egen.
+        .overlay {
+            if musicOpen {
+                MusicTestScreen(center: music) { musicOpen = false }
+                    .transition(.opacity)
+            }
+        }
     }
 
     /// 0 vid toppen, 1 när rubriken sitter i toppfältet.

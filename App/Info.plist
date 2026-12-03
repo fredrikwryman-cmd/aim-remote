@@ -18,7 +18,8 @@
     <key>NSBonjourServices</key><array><string>_androidtvremote2._tcp</string></array>
     <!-- Lagringsgrupperna valjs per byggvariant, se SharedConfiguration. -->
     <key>TR_VARIANT</key><string>$(TR_VARIANT)</string>
-    <key>NSMicrophoneUsageDescription</key><string>Tech Rabbit Remote skickar din röst till TV:n när du startar mikrofonen.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Tech Rabbit Remote använder mikrofonen när du skickar din röst till TV:n och när du låter appen känna igen vilken låt som spelas.</string>
+    <key>NSAppleMusicUsageDescription</key><string>Tech Rabbit Remote sparar låtarna du känt igen i en spellista i ditt Apple Music-bibliotek.</string>
     <key>ITSAppUsesNonExemptEncryption</key><false/>
     <!-- Widgetens yta oppnar techrabbit://remote. -->
     <key>CFBundleURLTypes</key>
