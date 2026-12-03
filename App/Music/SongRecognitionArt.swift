@@ -133,8 +133,8 @@ enum TRSongPath {
         for step in 0...steps {
             let degrees = from + (to - from) * Double(step) / Double(steps)
             let radians = degrees * .pi / 180
-            let point = CGPoint(x: center.x + cos(radians) * radius,
-                                y: center.y + sin(radians) * radius)
+            let point = CGPoint(x: center.x + CGFloat(cos(radians)) * radius,
+                                y: center.y + CGFloat(sin(radians)) * radius)
             if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         return path
