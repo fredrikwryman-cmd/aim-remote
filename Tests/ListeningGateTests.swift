@@ -3,6 +3,11 @@ import XCTest
 
 // Lyssningsläget i direktiv 41, steg 4: appen frågar först när
 // klassificeraren är säker, och väntar en stund efter varje fråga.
+//
+// Gränsen är sänkt i direktiv 62 enligt Fredriks beslut: `music` minst 0,5
+// två avsnitt i rad, i stället för 0,85 tre avsnitt i rad. Väntetiden är
+// oförändrad. Testerna nedan är skrivna mot `needed` och `threshold` där det
+// går, så att kravet står kvar om talen ändras igen.
 final class ListeningGateTests: XCTestCase {
 
     /// Matar in tillräckligt många säkra avsnitt för att spärren ska släppa
@@ -17,9 +22,9 @@ final class ListeningGateTests: XCTestCase {
         return asked
     }
 
-    func testTheThresholdIsHigh() {
-        XCTAssertEqual(ListeningGate.threshold, 0.85)
-        XCTAssertEqual(ListeningGate.needed, 3)
+    func testTheThresholdIsTheOneFredrikDecided() {
+        XCTAssertEqual(ListeningGate.threshold, 0.5)
+        XCTAssertEqual(ListeningGate.needed, 2)
         XCTAssertEqual(ListeningGate.cooldown, 90)
     }
 
@@ -28,17 +33,26 @@ final class ListeningGateTests: XCTestCase {
         XCTAssertFalse(gate.consider(confidence: 0.99, at: 0))
     }
 
-    func testThreeSureSectionsInARowAsk() {
+    func testTwoSureSectionsInARowAsk() {
         var gate = ListeningGate()
         XCTAssertFalse(gate.consider(confidence: 0.99, at: 0))
-        XCTAssertFalse(gate.consider(confidence: 0.99, at: 1))
-        XCTAssertTrue(gate.consider(confidence: 0.99, at: 2))
+        XCTAssertTrue(gate.consider(confidence: 0.99, at: 1))
+    }
+
+    /// Ett avsnitt mindre än `needed` räcker aldrig, vilket tal `needed` än
+    /// har.
+    func testOneSectionShortOfTheRowNeverAsks() {
+        var gate = ListeningGate()
+        for section in 0..<(ListeningGate.needed - 1) {
+            XCTAssertFalse(gate.consider(confidence: 0.99,
+                                         at: TimeInterval(section)))
+        }
     }
 
     func testJustBelowTheThresholdNeverAsks() {
         var gate = ListeningGate()
         for second in 0..<20 {
-            XCTAssertFalse(gate.consider(confidence: 0.84, at: TimeInterval(second)))
+            XCTAssertFalse(gate.consider(confidence: 0.49, at: TimeInterval(second)))
         }
     }
 
@@ -50,11 +64,9 @@ final class ListeningGateTests: XCTestCase {
     func testAnUncertainSectionBreaksTheRow() {
         var gate = ListeningGate()
         XCTAssertFalse(gate.consider(confidence: 0.99, at: 0))
-        XCTAssertFalse(gate.consider(confidence: 0.99, at: 1))
-        XCTAssertFalse(gate.consider(confidence: 0.10, at: 2), "Raden bryts här.")
-        XCTAssertFalse(gate.consider(confidence: 0.99, at: 3))
-        XCTAssertFalse(gate.consider(confidence: 0.99, at: 4))
-        XCTAssertTrue(gate.consider(confidence: 0.99, at: 5))
+        XCTAssertFalse(gate.consider(confidence: 0.10, at: 1), "Raden bryts här.")
+        XCTAssertFalse(gate.consider(confidence: 0.99, at: 2))
+        XCTAssertTrue(gate.consider(confidence: 0.99, at: 3))
     }
 
     // MARK: - Väntetiden
@@ -76,7 +88,6 @@ final class ListeningGateTests: XCTestCase {
         XCTAssertTrue(pushStreak(&gate, at: 100))
 
         let after = 100 + ListeningGate.cooldown
-        XCTAssertFalse(gate.consider(confidence: 0.99, at: after))
         XCTAssertFalse(gate.consider(confidence: 0.99, at: after))
         XCTAssertTrue(gate.consider(confidence: 0.99, at: after))
     }

@@ -12,11 +12,14 @@ import SoundAnalysis
 /// 3. det har gått minst `cooldown` sekunder sedan förra frågan.
 struct ListeningGate {
 
-    /// Hög tröskel enligt direktivet. Apples klassificerare ger ett värde
-    /// mellan 0 och 1 för etiketten "music".
-    static let threshold: Double = 0.85
+    /// Tröskeln enligt Fredriks beslut i direktiv 62: 0,5 två avsnitt i rad,
+    /// sänkt från 0,85 tre avsnitt i rad. Musik som spelas några meter bort
+    /// gav sällan så höga värden, så lyssningsläget startade nästan aldrig
+    /// en igenkänning. Apples klassificerare ger ett värde mellan 0 och 1
+    /// för etiketten "music".
+    static let threshold: Double = 0.5
     /// Antal avsnitt i rad över tröskeln.
-    static let needed = 3
+    static let needed = 2
     /// Väntetiden efter en fråga, i sekunder.
     static let cooldown: TimeInterval = 90
 

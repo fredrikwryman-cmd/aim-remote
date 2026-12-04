@@ -145,17 +145,35 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         let session = SHManagedSession()
         managed = session
         managedTask = Task { [weak self] in
-            let result = await session.result()
-            guard let self, !Task.isCancelled else { return }
-            switch result {
-            case .match(let match):
-                self.succeed(Self.song(from: match))
-            case .noMatch:
-                self.fail(Self.noMatchText, kind: .noMatch)
-            case .error(let error, _):
-                self.report(error, immediate: true)
-            @unknown default:
-                self.fail(Self.noMatchText, kind: .noMatch)
+            // Förinspelningen startar innan första matchningsförsöket.
+            // Utan den går början av fönstret till att få mikrofonen och
+            // ljudsessionen på plats i stället för till ljud, och vägen hit
+            // är extra kall: `onStart` har just stängt av ljudsessionen och
+            // rivit ner motorn.
+            await session.prepare()
+            // `results` i stället för `result()`. `result()` ger ett enda
+            // svar och sessionen går sedan i vila, så ett avsnitt utan
+            // träff avslutade hela igenkänningen långt före tidsgränsen.
+            // Strömmen fortsätter nu tills en träff kommer eller
+            // `startDeadline` löper ut, precis som på iOS 16-vägen.
+            for await result in session.results {
+                guard !Task.isCancelled, let owner = self else { return }
+                switch result {
+                case .match(let match):
+                    owner.succeed(Self.song(from: match))
+                    return
+                case .noMatch:
+                    // Bara ett avsnitt som inte gav träff. Lyssningen
+                    // fortsätter.
+                    continue
+                case .error(let error, _):
+                    // Felet läggs undan och redovisas först om tiden går ut
+                    // utan träff. Ett ljudfel som inte går över av sig
+                    // självt avbryter inne i `report`.
+                    owner.report(error, immediate: false)
+                @unknown default:
+                    continue
+                }
             }
         }
     }
