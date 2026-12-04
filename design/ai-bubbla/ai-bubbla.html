@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-bubblan på fjärren</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&display=swap">
+<style>
+/* VOICE: appens egen mörka yta, en viskning från ljudvågorna
+   IDEA: fjärrens överdel när appen lyssnar och hittar en låt
+   PICTURE: telefonens överdel i naturlig storlek, bubblan växer ur vågorna
+   COLOUR and TYPE: appens mörka bakgrund, TechRabbit-grönt, Archivo
+   LAYOUT: en telefon mitt på i full bredd, knappar under */
+:root{color-scheme:dark;--g:#2fe06e}
+.phone{--txt:#F2F5F7;--pw:#15191c;--bb:#FFFFFF;--bt:#111417;--bh:#1E9E46;--bl:#2BE36F}
+.phone.light{--txt:#111417;--pw:#ffffff}
+.phone.light .screen{background:radial-gradient(123% 170% at 106% 190%,#12C94E 0%,rgba(47,217,102,.88) 35%,rgba(143,232,174,.6) 70%,rgba(230,246,239,0) 100%),linear-gradient(to bottom left,#E0E5EE,#EBEEF5 45%,#EEF1F6)}
+.phone.light .screen::before{background:linear-gradient(118deg,transparent 42%,rgba(255,255,255,.5) 50%,transparent 58%)}
+.phone.light .conn{color:#157535}.phone.light .conn i{background:#1FB24E}
+.phone.light .ai .bars span{background:#16191C}.phone.light .ai.on .bars span{background:#1FB24E}
+.phone.light .power{box-shadow:0 6px 14px rgba(17,20,23,.12)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#05090b;color:#fff;font:16px/1.45 Archivo,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:18px;padding:24px 12px 40px}
+.phone{width:390px;flex:none;border-radius:52px 52px 0 0;padding:12px 12px 0;background:linear-gradient(145deg,#3a3d40,#121314 40%,#2b2d2f);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.screen{position:relative;height:430px;color:var(--txt);border-radius:42px 42px 0 0;overflow:hidden;padding:16px 18px 0;
+ background:radial-gradient(133% 160% at 108% 180%,#0BC046 0%,rgba(7,150,47,.92) 35%,rgba(5,89,42,.62) 70%,rgba(4,64,31,0) 100%),linear-gradient(#0E161A,#0B1319 50%,#090F14)}
+.screen::before{content:"";position:absolute;inset:-40% 25% 0 -70%;background:linear-gradient(118deg,transparent 42%,rgba(255,255,255,.06) 50%,transparent 58%);pointer-events:none}
+.screen>*{position:relative}
+.status{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:15px;padding:0 12px 20px}
+.island{width:110px;height:32px;border-radius:20px;background:#000}
+.bat{background:#f5c84b;color:#111;border-radius:5px;padding:0 5px;font-size:12px;font-weight:700}
+.head{display:flex;align-items:center;gap:14px;z-index:3}
+.power{width:56px;height:56px;border-radius:50%;background:var(--pw);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 6px 14px rgba(0,0,0,.5);display:grid;place-items:center;flex:none}
+.name{flex:1}
+.name b{display:block;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.conn{display:flex;align-items:center;gap:8px;color:var(--g);font-size:17px;font-weight:500;animation:breathe 2s ease-in-out infinite alternate}
+.conn i{width:9px;height:9px;border-radius:50%;background:var(--g)}
+.ai{position:relative;display:flex;align-items:center;gap:9px;background:none;border:0;color:#fff;cursor:pointer;padding:8px 4px;border-radius:14px;-webkit-tap-highlight-color:transparent}
+.ai:focus-visible,.ctl button:focus-visible{outline:2px solid var(--g);outline-offset:3px}
+.bars{display:flex;align-items:center;gap:5px;height:44px;position:relative;z-index:2;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.bars span{width:8px;border-radius:4px;background:#fff;height:8px;transition:height .45s cubic-bezier(.2,.8,.2,1),background .3s,box-shadow .3s}
+.lbl{position:relative;z-index:1;font-weight:900;font-size:27px;letter-spacing:-.02em;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .45s,filter .45s}
+.on .bars span{background:var(--g);box-shadow:0 0 10px rgba(47,224,110,.9),0 0 22px rgba(47,224,110,.45);animation:eq 1s ease-in-out infinite}
+.on .bars span:nth-child(1){animation-duration:.9s}
+.on .bars span:nth-child(2){animation-duration:.7s;animation-delay:-.3s}
+.on .bars span:nth-child(3){animation-duration:1.1s;animation-delay:-.6s}
+.on .bars{transform:translateX(22px)}
+.on .lbl{transform:translateX(-30px) scale(.6);opacity:0;filter:blur(3px)}
+.keys{display:grid;grid-template-columns:1fr 1.15fr 1.15fr 1fr;gap:12px;margin-top:30px;align-items:start}
+.k{background:linear-gradient(#68ff74,#2fe54a);border-radius:30px;height:62px;display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 -2px 0 rgba(0,0,0,.12)}
+.k.tall{height:112px;border-radius:40px;align-items:start;padding-top:18px}
+.k svg{width:26px;height:26px}
+/* Bubblan */
+.bub{position:absolute;right:8px;top:92px;width:236px;height:142px;z-index:5;cursor:pointer;
+ transform-origin:192px 2px;transform:scale(.15);opacity:0;pointer-events:none;
+ transition:transform .55s cubic-bezier(.2,1.45,.35,1),opacity .25s}
+.bub svg.shape{position:absolute;inset:0;overflow:visible;filter:drop-shadow(0 22px 20px rgba(0,0,0,.75)) drop-shadow(0 8px 8px rgba(0,0,0,.55))}
+.bub.show{transform:none;opacity:1;pointer-events:auto}
+.bub.hide{transform:scale(.6);opacity:0;transition:transform .4s ease-in,opacity .4s ease-in}
+.bub p{position:absolute;left:26px;right:14px;top:48px;margin:0;font-size:17px;line-height:1.32;font-weight:700;color:var(--bt)}
+.bub p b{color:var(--bh);font-weight:800}
+.toast{position:absolute;left:50%;bottom:24px;transform:translate(-50%,10px);background:#0c2a1b;border:1px solid rgba(47,224,110,.5);padding:9px 14px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;white-space:nowrap;z-index:6}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@keyframes shrink{to{transform:scaleX(0)}}
+@keyframes eq{0%,100%{height:14px}50%{height:44px}}
+@keyframes breathe{from{opacity:1}to{opacity:.45}}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ctl button{background:#0d1714;color:#eef5f0;border:1px solid #1d2c26;border-radius:12px;padding:10px 16px;font:600 15px Archivo,system-ui;cursor:pointer}
+.ctl button.pri{background:#0f2a1c;border-color:var(--g)}
+.hint{color:#9fb3a7;font-size:15px;text-align:center;max-width:420px;margin:0}
+@media (prefers-reduced-motion:reduce){.on .bars span,.conn{animation:none}.bub{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<div class="phone" id="ph"><div class="screen">
+  <div class="status"><span>21:40</span><span class="island" aria-hidden="true"></span><span class="bat">14</span></div>
+  <div class="head">
+    <div class="power" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ff3b5c" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></div>
+    <div class="name"><b>TCL Smart TV</b><span class="conn"><i></i>Ansluten</span></div>
+    <button class="ai on" id="ai" aria-pressed="true" aria-label="Lyssningsläge">
+      <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="lbl">AI</span>
+    </button>
+  </div>
+  <div class="keys" aria-hidden="true">
+    <div class="k tall"><svg viewBox="0 0 24 24" fill="none" stroke="#0b1a10" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg></div>
+    <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="#0b1a10" stroke-width="2.2" stroke-linecap="round"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M8 9h8M8 12h8M8 15h8"/></svg></div>
+    <div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="#0b1a10" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h3l5-4v14l-5-4H4z"/><path d="M15 6l6 12"/></svg></div>
+    <div class="k tall"><svg viewBox="0 0 24 24" fill="none" stroke="#0b1a10" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg></div>
+  </div>
+  <div class="bub" id="bub" role="status" aria-live="polite">
+    <svg class="shape" viewBox="0 0 236 142" aria-hidden="true"><rect x="6" y="42" width="228" height="98" rx="41" style="fill:var(--bl)"/><path d="M40 32 H158 L192 1 L184 32 H186 Q226 32 226 72 V88 Q226 128 186 128 H40 Q2 128 2 88 V72 Q2 32 40 32 Z" style="fill:var(--bb);stroke:var(--bl)" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <p><b>Psst!</b> Låten heter<br><b>Dance Again</b> av<br><b>Kite</b>.</p>
+  </div>
+<div class="toast" id="toast">Öppnar Låtigenkänning</div>
+</div></div>
+<div class="ctl">
+  <button class="pri" id="again">Visa bubblan igen</button>
+  <button id="th">Byt till ljust tema</button>
+</div>
+<p class="hint">Appen lyssnar, vågorna spelar. När en låt känns igen växer bubblan ut ur vågorna, ligger kvar i tio sekunder och tonar sedan bort. Tryck på bubblan för att gå till Låtigenkänning. Tryck på vågorna för att stänga av och sätta på lyssningen.</p>
+<script>
+{
+const ai=document.getElementById('ai'),bub=document.getElementById('bub');
+let t=[];
+const clear=()=>{t.forEach(clearTimeout);t=[]};
+function pop(delay){clear();bub.classList.remove('show','hide');void bub.offsetWidth;
+  t.push(setTimeout(()=>{if(!ai.classList.contains('on'))return;bub.classList.add('show');
+    t.push(setTimeout(()=>{bub.classList.add('hide');t.push(setTimeout(()=>bub.classList.remove('show','hide'),460))},10000))},delay))}
+ai.addEventListener('click',()=>{const on=ai.classList.toggle('on');ai.setAttribute('aria-pressed',on);if(on)pop(2500);else{clear();bub.classList.remove('show','hide')}});
+document.getElementById('again').addEventListener('click',()=>{if(!ai.classList.contains('on')){ai.classList.add('on');ai.setAttribute('aria-pressed',true)}pop(300)});
+bub.addEventListener('click',()=>{clear();bub.classList.add('hide');const to=document.getElementById('toast');to.classList.add('on');setTimeout(()=>{bub.classList.remove('show','hide');to.classList.remove('on')},1600)});
+document.getElementById('th').addEventListener('click',e=>{const l=document.getElementById('ph').classList.toggle('light');e.target.textContent=l?'Byt till mörkt tema':'Byt till ljust tema';pop(300)});
+pop(1800);
+}
+</script>
+</body>
+</html>

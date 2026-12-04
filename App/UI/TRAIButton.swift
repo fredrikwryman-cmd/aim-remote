@@ -59,6 +59,9 @@ struct TRAIButton: View {
 
     /// Hela knappens höjd, så att den som placerar den vet vad den tar.
     static var height: CGFloat { barsHeight + padV * 2 }   // 60
+    /// Staplarnas mitt, räknat från knappens vänsterkant i sovläge, så att
+    /// pratbubblan vet var den ska peka.
+    static var barsCenterX: CGFloat { padH + barsWidth / 2 }   // 21
 
     private var slideCurve: Animation {
         .timingCurve(0.2, 0.8, 0.2, 1, duration: Self.slide)

@@ -28,6 +28,9 @@ struct RemoteRoot: View {
     /// eftersom båda ska använda samma motor.
     @StateObject private var music = MusicCenter()
     @State private var musicOpen = false
+    /// Låten som pratbubblan berättar om, och vilken flik skärmen öppnades
+    /// från, så att flikraden under skärmen visar rätt flik.
+    @State private var bubble: RecognizedSong?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -40,7 +43,7 @@ struct RemoteRoot: View {
                         aiButton: AnyView(
                             AIHeaderButton(recognizer: music.recognizer,
                                            onTap: { tapAI() },
-                                           onResult: { musicOpen = true })
+                                           onResult: { result($0) })
                         )
                     )
                     .transition(tabTransition)
@@ -56,6 +59,17 @@ struct RemoteRoot: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Skärmen Låtigenkänning ligger över innehållet men inom samma
+            // yta, så att flikraden syns under den och fungerar som vanligt.
+            // Den klipps mot ytan, annars drar dess egen bakgrund ut sig
+            // under flikraden.
+            .overlay {
+                if musicOpen {
+                    SongRecognitionScreen(center: music) { musicOpen = false }
+                        .clipped()
+                        .transition(.opacity)
+                }
+            }
             .padding(.bottom, TR.D.Space.tabBarHeight)
 
             // Flikfältet ligger direkt ovanför nedre safe area, utan
@@ -80,13 +94,23 @@ struct RemoteRoot: View {
         // ingen panel ligger över den; bakgrunden stoppar den själv när
         // appen inte är aktiv eller Minska rörelse är på.
         .background(TRCanvasBackground(motionActive: tab == .remote && panel == nil))
-        // Skärmen Låtigenkänning ligger som ett lager över allt utom
-        // kaninlåset, så att den nås både från AI-knappen i fjärren och
-        // från raden i Inställningar.
-        .overlay {
-            if musicOpen {
-                SongRecognitionScreen(center: music) { musicOpen = false }
-                    .transition(.opacity)
+        // Pratbubblan växer ut ur AI-knappens ljudvågor. Knappens läge
+        // läses ur märkningen i AIHeaderButton, och spetsen läggs på
+        // staplarnas mitt.
+        .overlayPreferenceValue(AIButtonAnchorKey.self) { anchor in
+            GeometryReader { proxy in
+                ZStack(alignment: .topLeading) {
+                    if tab == .remote, let song = bubble, let anchor = anchor {
+                        SongBubble(song: song,
+                                   onOpen: { musicOpen = true },
+                                   onDone: { bubble = nil })
+                            // Spetsen läggs på staplarnas mitt, 5 pt över
+                            // deras mittlinje, som i facit.
+                            .offset(x: proxy[anchor].minX + TRAIButton.barsCenterX - TRBubble.tipX,
+                                    y: proxy[anchor].midY - TRBubble.tipLift)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .tint(TR.Colors.of(scheme).accentText)
@@ -107,6 +131,13 @@ struct RemoteRoot: View {
         // Byte av utseende: korsövergång, direkt vid Reducera rörelse.
         .animation(reduceMotion ? nil : .easeInOut(duration: TRMotion.theme),
                    value: appearanceRaw)
+        // Ett flikbyte är ett sätt att lämna skärmen. Skärmen stängs, men
+        // igenkänningen och lyssningsläget fortsätter.
+        .onChange(of: tab) { _ in
+            if musicOpen { musicOpen = false }
+            // Bubblan hör till fjärren och följer inte med till Inställningar.
+            bubble = nil
+        }
         .onChange(of: connection.ready) { ready in
             if ready { TRHaptics.connected() }
         }
@@ -156,6 +187,26 @@ struct RemoteRoot: View {
             music.recognizer.cancel()
         } else {
             music.recognizer.start()
+        }
+    }
+
+    /// Ett resultat från igenkänningen. En träff medan fjärren syns växer
+    /// som pratbubbla ur AI-knappen; ett besked öppnar Låtigenkänning som
+    /// förut. Ligger skärmen redan uppe visar den resultatet själv.
+    private func result(_ phase: ShazamRecognizer.Phase) {
+        guard !musicOpen else { return }
+        switch phase {
+        case .found:
+            guard let song = music.recognizer.song else { return }
+            if tab == .remote {
+                bubble = song
+            } else {
+                musicOpen = true
+            }
+        case .failed:
+            musicOpen = true
+        case .idle, .listening:
+            break
         }
     }
 
@@ -222,17 +273,22 @@ struct RemoteRoot: View {
 }
 
 /// Lyssnar på igenkänningen så att AI-knappen byter läge av sig själv, och
-/// öppnar skärmen Låtigenkänning när ett resultat eller ett besked kommit. Ett avbrott lämnar läget idle och öppnar ingenting.
+/// lämnar resultatet vidare: en träff blir pratbubblan, ett besked öppnar
+/// Låtigenkänning. Ett avbrott lämnar läget idle och gör ingenting.
+///
+/// Knappens läge märks ut, så att bubblan kan växa ur dess ljudvågor.
+/// Märkningen ritar ingenting och ändrar inte knappens utseende.
 @MainActor
 private struct AIHeaderButton: View {
     @ObservedObject var recognizer: ShazamRecognizer
     var onTap: () -> Void
-    var onResult: () -> Void
+    var onResult: (ShazamRecognizer.Phase) -> Void
 
     var body: some View {
         TRAIButton(active: recognizer.isRunning, action: onTap)
+            .anchorPreference(key: AIButtonAnchorKey.self, value: .bounds) { $0 }
             .onChange(of: recognizer.phase) { phase in
-                if phase == .found || phase == .failed { onResult() }
+                if phase == .found || phase == .failed { onResult(phase) }
             }
     }
 }

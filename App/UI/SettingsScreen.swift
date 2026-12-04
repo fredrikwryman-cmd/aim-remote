@@ -75,10 +75,7 @@ struct SettingsScreen: View {
                         }
                     )
                     TRDivider()
-                    // TILLFÄLLIGT (direktiv 41). Raden finns bara för att
-                    // Fredrik ska kunna prova låtigenkänningen på telefonen
-                    // och tas bort när den riktiga knappen är designad.
-                    SettingsRow(icon: "music.note", title: "Testa låtigenkänning") {
+                    SettingsRow(icon: "music.note", title: "Låtigenkänning") {
                         openMusic()
                     }
                 }

@@ -37,7 +37,6 @@ struct SongRecognitionScreen: View {
     }
 
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
     private enum Page: Equatable {
@@ -71,12 +70,7 @@ struct SongRecognitionScreen: View {
             }
         }
         .trLabelScaling()
-        .onChange(of: scenePhase) { phase in
-            // Mikrofonen får inte ligga kvar på när appen går i bakgrunden.
-            if phase != .active { center.leftForeground() }
-        }
         .task { await playlist.refresh() }
-        .onDisappear { center.leftForeground() }
     }
 
     private var mode: Mode {
@@ -835,7 +829,8 @@ private struct SongCard<Content: View>: View {
     }
 }
 
-/// Facits `.ib`: 40 × 40 utan yta.
+/// Facits `.ib`: ikonen ritas som i facit, 40 × 40 utan yta, men
+/// tryckytan är appens minsta träffyta, 44 × 44.
 private struct SongIconButton<Icon: View>: View {
     var label: String
     var action: () -> Void
@@ -845,6 +840,7 @@ private struct SongIconButton<Icon: View>: View {
         Button(action: action) {
             icon()
                 .frame(width: 40, height: 40)
+                .frame(width: TR.D.Size.minHit, height: TR.D.Size.minHit)
                 .contentShape(Rectangle())
         }
         .buttonStyle(SongPressStyle())
