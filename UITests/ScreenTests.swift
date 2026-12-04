@@ -20,6 +20,26 @@ func waitUntilSearchHasSettled(_ app: XCUIApplication,
     return !skeleton.exists
 }
 
+// Panelrubriken i GlassSheet bär den här identifieraren. Samma sträng står i
+// `App/UI/GlassSheet.swift` som `TRPanelTitleID`; UI-testerna kan inte
+// importera appen, så den är skriven ordagrant på båda ställena.
+let panelTitleID = "tr.panel.title"
+
+/// Panelens rubrik, och ingenting annat. `app.staticTexts["Välj TV"]` träffar
+/// två element: rubriken i panelen och värdetexten i Inställningars rad
+/// TV och anslutning, som visar ordagrant "Välj TV" när ingen TV är ansluten.
+/// Den andra ligger kvar när panelen stängts, så ett påstående om att "Välj TV"
+/// försvinner kan aldrig bli sant hur väl panelen än stänger. Lydelsen
+/// kontrolleras fortfarande — rubriken måste både ligga i en panel och säga
+/// rätt sak — och `element` kräver exakt en träff, så en ny dubblett faller
+/// högt i stället för att tystas.
+func panelTitle(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+    app.staticTexts
+        .matching(NSPredicate(format: "identifier == %@ AND label == %@",
+                              panelTitleID, text))
+        .element
+}
+
 final class ScreenTests: XCTestCase {
     private func launch(onboarded: Bool = true, theme: String = "dark") -> XCUIApplication {
         let app = XCUIApplication()
@@ -88,7 +108,7 @@ final class ScreenTests: XCTestCase {
     func testChooseTVPanel() {
         let app = launch()
         openChooseTV(app)
-        let title = app.staticTexts["Välj TV"]
+        let title = panelTitle(app, "Välj TV")
         XCTAssertTrue(title.waitForExistence(timeout: 10))
 
         // Medan sokningen pagar ligger laddningsskelettet i hierarkin som en
@@ -264,7 +284,7 @@ final class BehaviourTests: XCTestCase {
     func testPanelClosesWithTheCloseButtonAndWithADragDown() {
         let app = launch()
         openChooseTV(app)
-        let title = app.staticTexts["Välj TV"]
+        let title = panelTitle(app, "Välj TV")
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertTrue(waitUntilSearchHasSettled(app), "sokningen kom aldrig i vila")
         app.buttons["Stäng"].tap()

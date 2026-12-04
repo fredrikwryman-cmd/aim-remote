@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// Identifieraren på varje panelrubrik. UI-testerna kan inte importera
+/// appen, så samma sträng står ordagrant i `UITests/ScreenTests.swift`.
+/// Ändras den här måste den ändras där också.
+let TRPanelTitleID = "tr.panel.title"
+
 // Bladet enligt SPEC R04: material och scrim över fjärren, radie 34,
 // gradient sheetTop → sheetBottom. In 280 ms, ut 200 ms. Stängs med X,
 // tryck på scrimmen eller nedsvep.
@@ -106,6 +111,12 @@ struct GlassSheet<Content: View>: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(colors.textPrimary)
+                // Rubrikens namn i testhierarkin. Osynlig, och den ändrar inte
+                // vad skärmläsaren läser upp: uppläsningen är fortfarande
+                // titeln. Identifieraren behövs eftersom flera texter i appen
+                // har samma lydelse som en panelrubrik — värdet "Välj TV" i
+                // Inställningars rad TV och anslutning är en av dem.
+                .accessibilityIdentifier(TRPanelTitleID)
                 .transition(trStageTransition(0, of: 3, reduceMotion: reduceMotion))
             HStack {
                 Spacer()
