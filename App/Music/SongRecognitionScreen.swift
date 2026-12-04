@@ -32,6 +32,8 @@ struct SongRecognitionScreen: View {
     @ObservedObject var history: SongHistoryStore
     @ObservedObject var playlist: MusicPlaylistService
     @ObservedObject var playback: MusicPlayback
+    @ObservedObject var local: LocalPlaylistStore
+    @ObservedObject var preview: PreviewPlayback
     var onClose: () -> Void
 
     init(center: MusicCenter, onClose: @escaping () -> Void) {
@@ -41,6 +43,8 @@ struct SongRecognitionScreen: View {
         _history = ObservedObject(wrappedValue: center.history)
         _playlist = ObservedObject(wrappedValue: center.playlist)
         _playback = ObservedObject(wrappedValue: center.playback)
+        _local = ObservedObject(wrappedValue: center.local)
+        _preview = ObservedObject(wrappedValue: center.preview)
         self.onClose = onClose
     }
 
@@ -62,6 +66,34 @@ struct SongRecognitionScreen: View {
     /// Apple Music-appen, när ingen adress till en låt eller spellista finns.
     private static let appleMusic = URL(string: "music://")!
 
+    // MARK: - Vilken spellista som används
+
+    /// Sant när appens egen spellista används. Saknar användaren tillstånd
+    /// eller prenumeration sparas låtarna på telefonen i stället, och det
+    /// är de raderna spellisteskärmen visar.
+    private var ownList: Bool { playlist.access != .ready }
+
+    private var shownTracks: [PlaylistTrack] {
+        ownList ? local.tracks : playlist.tracks
+    }
+
+    /// Låten som spelas, ur den spelare som används.
+    private func nowCurrent(_ tracks: [PlaylistTrack]) -> PlaylistTrack? {
+        ownList ? preview.current(in: tracks) : playback.current(in: tracks)
+    }
+
+    private var nowID: String? {
+        ownList ? preview.currentID : playback.currentID
+    }
+
+    private var nowPaused: Bool {
+        ownList ? preview.paused : playback.paused
+    }
+
+    private var nowTrouble: String? {
+        ownList ? preview.trouble : playback.trouble
+    }
+
     // MARK: - Skärmen
 
     var body: some View {
@@ -77,7 +109,7 @@ struct SongRecognitionScreen: View {
                 }
                 // Facits #mini: ligger mellan innehållet och flikraden, och
                 // bara medan spellistan visas.
-                if page == .playlist, let song = playback.current(in: playlist.tracks) {
+                if page == .playlist, let song = nowCurrent(shownTracks) {
                     miniPlayer(song)
                 }
             }
@@ -86,6 +118,12 @@ struct SongRecognitionScreen: View {
         .task {
             await playlist.refresh()
             await playlist.loadTracks()
+        }
+        // Förhandsvisningarna hämtas när den egna spellistan används, och om
+        // igen när en låt lagts till.
+        .task(id: local.songs.count) {
+            guard ownList else { return }
+            await preview.resolve(local.songs)
         }
     }
 
@@ -218,7 +256,7 @@ struct SongRecognitionScreen: View {
     private var hitView: some View {
         if let song = recognizer.song {
             let colors = TRSongColors.of(scheme)
-            let inPlaylist = playlist.contains(song)
+            let inPlaylist = ownList ? local.contains(song) : playlist.contains(song)
             VStack(spacing: 0) {
                 status(colors.accent, "Låt hittad", animated: false)
                 SongRecognitionRing(mode: .hit, cover: true) { cover(song) }
@@ -497,11 +535,12 @@ struct SongRecognitionScreen: View {
     /// och visas som läge 13.
     @ViewBuilder
     private var playlistPage: some View {
-        if !playlist.tracksLoaded {
+        if !ownList, !playlist.tracksLoaded {
             // Medan spellistan läses visas ingetdera läget, så att tomma
-            // listan inte blinkar förbi innan låtarna kommit.
+            // listan inte blinkar förbi innan låtarna kommit. Den egna
+            // spellistan ligger på telefonen och behöver ingen läsning.
             Color.clear.frame(height: 1)
-        } else if playlist.tracks.isEmpty {
+        } else if shownTracks.isEmpty {
             emptyPlaylistView
         } else {
             filledPlaylistView
@@ -510,11 +549,11 @@ struct SongRecognitionScreen: View {
 
     private var filledPlaylistView: some View {
         let colors = TRSongColors.of(scheme)
-        let tracks = playlist.tracks
+        let tracks = shownTracks
         // Facit: `const c = S.playing || S.pl[0]`. Omslaget i ringen är
         // låten som spelas, annars första låten.
-        let shown = playback.current(in: tracks) ?? tracks[0]
-        let playing = playback.currentID != nil && !playback.paused
+        let shown = nowCurrent(tracks) ?? tracks[0]
+        let playing = nowID != nil && !nowPaused
         return VStack(spacing: 0) {
             SongRecognitionRing(mode: playing ? .hit : .idle,
                                 cover: shown.artworkURL != nil) {
@@ -529,7 +568,8 @@ struct SongRecognitionScreen: View {
                 }
             }
             title(MusicPlaylistService.playlistName, size: 30)
-            Text("Apple Music · \(tracks.count) låtar")
+            Text(ownList ? "Sparad i appen · \(tracks.count) låtar"
+                         : "Apple Music · \(tracks.count) låtar")
                 .font(TRSongFont.regular(16))
                 .foregroundStyle(colors.muted)
                 .frame(maxWidth: .infinity)
@@ -540,7 +580,7 @@ struct SongRecognitionScreen: View {
             }
             // Gick uppspelningen inte, och var det inte behörigheten eller
             // prenumerationen, syns det här i skärmens dämpade textstil.
-            if let text = playback.trouble {
+            if let text = nowTrouble {
                 Text(text)
                     .font(TRSongFont.regular(15))
                     .foregroundStyle(colors.muted)
@@ -564,9 +604,12 @@ struct SongRecognitionScreen: View {
             }
             // Facits `<div style="height:18px">`.
             Spacer().frame(height: 18)
-            SongButton(kind: .secondary, action: { open(playlist.playlistURL) }) {
-                TRSongIcon.external(colors.ink)
-                Text("Öppna i Apple Music")
+            // Samma sak här: bara när spellistan i Apple Music används.
+            if !ownList {
+                SongButton(kind: .secondary, action: { open(playlist.playlistURL) }) {
+                    TRSongIcon.external(colors.ink)
+                    Text("Öppna i Apple Music")
+                }
             }
         }
     }
@@ -599,9 +642,13 @@ struct SongRecognitionScreen: View {
                     TRSongBars(height: 20, color: colors.buttonInk)
                     Text("Känn igen låten")
                 }
-                SongButton(kind: .secondary, action: { open(playlist.playlistURL) }) {
-                    TRSongIcon.external(colors.ink)
-                    Text("Öppna i Apple Music")
+                // Knappen hör till spellistan i Apple Music och visas bara
+                // när det är den som används.
+                if !ownList {
+                    SongButton(kind: .secondary, action: { open(playlist.playlistURL) }) {
+                        TRSongIcon.external(colors.ink)
+                        Text("Öppna i Apple Music")
+                    }
                 }
             }
         }
@@ -612,8 +659,11 @@ struct SongRecognitionScreen: View {
     private func playlistRow(_ track: PlaylistTrack) -> some View {
         let colors = TRSongColors.of(scheme)
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let now = playback.currentID == track.id
-        let sounding = now && !playback.paused
+        let now = nowID == track.id
+        let sounding = now && !nowPaused
+        // I den egna spellistan spelas Apples förhandsvisning. Finns ingen
+        // för låten visar raden ingen spelknapp.
+        let playable = ownList ? preview.canPlay(track.id) : true
         return Button {
             tapRow(track)
         } label: {
@@ -630,12 +680,22 @@ struct SongRecognitionScreen: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                // Varje låt i den egna spellistan kan öppnas i Spotify med
+                // en vanlig söklänk. Inget konto och ingen inloggning.
+                if ownList, let song = local.song(track.id) {
+                    SongIconButton(label: "Öppna \(track.title) i Spotify") {
+                        TRHaptics.selection()
+                        open(song.spotifyURL)
+                    } icon: {
+                        TRSongIcon.external(colors.playerInk)
+                    }
+                }
                 // Facit: spelande staplar på raden som spelas, annars
                 // spelikonen i PAL.ply.
                 Group {
                     if sounding {
                         TRSongBars(height: 22, color: colors.accent, animated: true)
-                    } else {
+                    } else if playable {
                         TRSongIcon.play(colors.playerInk)
                     }
                 }
@@ -648,6 +708,7 @@ struct SongRecognitionScreen: View {
             .contentShape(shape)
         }
         .buttonStyle(SongPressStyle())
+        .disabled(!playable)
         .accessibilityLabel(sounding ? "Pausa \(track.title)" : "Spela \(track.title)")
     }
 
@@ -689,11 +750,11 @@ struct SongRecognitionScreen: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            SongIconButton(label: playback.paused ? "Spela" : "Pausa") {
+            SongIconButton(label: nowPaused ? "Spela" : "Pausa") {
                 TRHaptics.selection()
-                Task { await playback.togglePause() }
+                togglePlay()
             } icon: {
-                if playback.paused {
+                if nowPaused {
                     TRSongIcon.play(colors.playerInk)
                 } else {
                     TRSongIcon.pause(colors.playerInk)
@@ -701,7 +762,7 @@ struct SongRecognitionScreen: View {
             }
             SongIconButton(label: "Nästa") {
                 TRHaptics.selection()
-                Task { await playback.next() }
+                playNext()
             } icon: {
                 TRSongIcon.next(colors.playerInk)
             }
@@ -911,14 +972,15 @@ struct SongRecognitionScreen: View {
 
     private func add(_ song: RecognizedSong) {
         TRHaptics.selection()
-        switch playlist.access {
-        case .noSubscription:
-            page = .noSubscription
-        case .notDetermined, .denied:
-            page = .permission
-        case .ready:
-            Task { await store(song) }
+        guard playlist.access == .ready else {
+            // Utan tillstånd eller prenumeration sparas låten i appens egen
+            // spellista på telefonen, och läge 04 visas som vanligt.
+            local.add(song)
+            saved = song
+            page = .main
+            return
         }
+        Task { await store(song) }
     }
 
     private func store(_ song: RecognizedSong) async {
@@ -945,19 +1007,67 @@ struct SongRecognitionScreen: View {
     /// Facits `playall`.
     private func playAll() {
         TRHaptics.selection()
+        if ownList {
+            // Den egna spellistan spelar Apples förhandsvisningar. Låtar
+            // utan förhandsvisning hoppas över.
+            Task { await preview.playAll(local.songs) }
+            return
+        }
         guard playbackAllowed() else { return }
-        Task { await playback.playAll(playlist.items) }
+        Task {
+            await playback.playAll(playlist.items)
+            await afterPlayback()
+        }
     }
 
     /// Facits `play` på en rad: spelar låten, eller pausar den som spelas.
     private func tapRow(_ track: PlaylistTrack) {
         TRHaptics.selection()
+        if ownList {
+            Task { await preview.tap(track.id, in: local.songs) }
+            return
+        }
         guard playbackAllowed() else { return }
-        Task { await playback.tap(track.id, in: playlist.items) }
+        Task {
+            await playback.tap(track.id, in: playlist.items)
+            await afterPlayback()
+        }
     }
 
-    /// Samma kontroll som `add(_:)` gör: saknas prenumeration visas läge 14,
-    /// saknas tillstånd läge 09.
+    /// Minispelarens paus och spela.
+    private func togglePlay() {
+        if ownList {
+            Task { await preview.togglePause() }
+            return
+        }
+        Task {
+            await playback.togglePause()
+            await afterPlayback()
+        }
+    }
+
+    /// Minispelarens nästa.
+    private func playNext() {
+        if ownList {
+            Task { await preview.next() }
+            return
+        }
+        Task { await playback.next() }
+    }
+
+    /// Gick uppspelningen inte läser appen om prenumerationsläget. Är det
+    /// prenumerationen som fattas visas läge 14; annars står beskedet kvar.
+    private func afterPlayback() async {
+        guard playback.trouble != nil else { return }
+        await playlist.refresh()
+        guard playlist.access == .noSubscription else { return }
+        playback.clearTrouble()
+        page = .noSubscription
+    }
+
+    /// Kontrollen för uppspelningen i Apple Music. Används bara när den
+    /// spellistan är i bruk, alltså när tillstånd och prenumeration finns.
+    /// Har läget ändrats sedan skärmen lästes av visas läge 14 eller 09.
     private func playbackAllowed() -> Bool {
         switch playlist.access {
         case .noSubscription:

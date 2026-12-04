@@ -49,32 +49,51 @@ final class MusicCenter: ObservableObject {
     let history = SongHistoryStore()
     let playlist = MusicPlaylistService()
     let playback = MusicPlayback()
+    /// Appens egen spellista, för den som inte har Apple Music.
+    let local = LocalPlaylistStore()
+    /// Uppspelningen av Apples förhandsvisningar, i den egna spellistan.
+    let preview = PreviewPlayback()
 
     init() {
         recognizer.onStart = { [weak self] in
+            guard let self else { return }
             // Lyssningsläget släpper mikrofonen och ljudsessionen innan
             // igenkänningen startar, och tar dem igen när den är klar.
-            self?.listening.pauseForRecognition()
+            self.listening.pauseForRecognition()
+            // Spelar appen musik pausas den under igenkänningen, så att
+            // mikrofonen hör rummet och inte appens egen uppspelning.
+            self.playback.pauseForRecognition()
+            self.preview.pauseForRecognition()
         }
         recognizer.onMatch = { [weak self] song in
             self?.history.add(song)
         }
         recognizer.onFinish = { [weak self] in
-            // Lyssningsläget tar över mikrofonen igen, om det är på.
-            self?.listening.resumeAfterRecognition()
+            guard let self else { return }
+            // Musiken startar igen om igenkänningen pausade den.
+            self.preview.resumeAfterRecognition()
+            Task { await self.playback.resumeAfterRecognition() }
+            // Lyssningsläget tar över mikrofonen igen, om det är på och
+            // ingenting spelar.
+            self.listening.resumeAfterRecognition()
+            self.soundChanged()
         }
         listening.onMusicHeard = { [weak self] in
             self?.recognizer.start()
         }
-        playback.onSounding = { [weak self] sounding in
-            guard let self else { return }
-            if sounding {
-                // Musiken går först: lyssningsläget släpper mikrofonen och
-                // ljudanalysen. Reglaget står kvar påslaget.
-                self.listening.pauseForPlayback()
-            } else {
-                self.listening.resumeAfterPlayback()
-            }
+        playback.onSound = { [weak self] _ in self?.soundChanged() }
+        preview.onSound = { [weak self] _ in self?.soundChanged() }
+    }
+
+    /// Musiken går först. Spelar något släpper lyssningsläget mikrofonen och
+    /// ljudanalysen, och reglaget står kvar påslaget. Lyssningen startar
+    /// igen först när uppspelningen har stannat helt, inte när den pausas.
+    private func soundChanged() {
+        let sounds = [playback.sound, preview.sound]
+        if sounds.contains(.playing) {
+            listening.pauseForPlayback()
+        } else if sounds.allSatisfy({ $0 == .silent }) {
+            listening.resumeAfterPlayback()
         }
     }
 

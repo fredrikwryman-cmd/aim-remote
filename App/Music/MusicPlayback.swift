@@ -38,15 +38,20 @@ final class MusicPlayback: ObservableObject {
     /// behörighet eller prenumeration. De två har egna lägen, 09 och 14.
     static let troubleMessage = "Kunde inte spela låten."
 
-    /// Sant medan appen själv spelar musik. Lyssningsläget står stilla så
-    /// länge, så att mikrofonen inte tar ljudet ifrån musiken.
-    var sounding: Bool { currentID != nil && !paused }
+    /// Hur uppspelningen står. Lyssningsläget läser den: musiken går först,
+    /// och lyssningen startar igen först när det är tyst.
+    var sound: TRPlaybackSound {
+        guard currentID != nil else { return .silent }
+        return paused ? .held : .playing
+    }
 
-    /// Anropas när uppspelningen börjar eller slutar låta.
-    var onSounding: ((Bool) -> Void)?
+    /// Anropas när läget ändras.
+    var onSound: ((TRPlaybackSound) -> Void)?
 
     /// Det senast lämnade beskedet, så att samma sak inte sägs två gånger.
-    private var told = false
+    private var told: TRPlaybackSound = .silent
+    /// Pausad av en igenkänning, och ska startas igen när den är klar.
+    private var heldForRecognition = false
 
     /// Låtarna i kön, i spellistans ordning, så att Nästa vet vad som
     /// kommer efter och så att spelarens kö går att översätta tillbaka
@@ -223,9 +228,39 @@ final class MusicPlayback: ObservableObject {
     /// Säger till när uppspelningen börjar eller slutar låta, men bara när
     /// det ändrats.
     private func tellSounding() {
-        let now = sounding
+        let now = sound
         guard now != told else { return }
         told = now
-        onSounding?(now)
+        onSound?(now)
+    }
+
+    // MARK: - Igenkänningen
+
+    /// En igenkänning börjar: spelar musiken pausas den, så att mikrofonen
+    /// får ljudet. `resumeAfterRecognition` startar den igen.
+    func pauseForRecognition() {
+        guard currentID != nil, !paused else { return }
+        heldForRecognition = true
+        paused = true
+        player.pause()
+    }
+
+    /// Igenkänningen är klar: musiken startar igen om den var igång.
+    func resumeAfterRecognition() async {
+        guard heldForRecognition else { return }
+        heldForRecognition = false
+        guard currentID != nil, paused else { return }
+        paused = false
+        do {
+            try await player.play()
+        } catch {
+            stop()
+            trouble = Self.troubleMessage
+        }
+    }
+
+    /// Beskedet tas bort, till exempel när skärmen visar läge 14 i stället.
+    func clearTrouble() {
+        trouble = nil
     }
 }
