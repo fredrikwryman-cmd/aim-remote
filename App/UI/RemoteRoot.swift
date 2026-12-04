@@ -47,6 +47,7 @@ struct RemoteRoot: View {
                         openPanel: { open($0) },
                         aiButton: AnyView(
                             AIHeaderButton(recognizer: music.recognizer,
+                                           listening: music.listening,
                                            onTap: { tapAI() })
                         )
                     )
@@ -307,17 +308,21 @@ struct RemoteRoot: View {
     }
 }
 
-/// Lyssnar på igenkänningen så att AI-knappen byter läge av sig själv.
+/// Lyssnar på igenkänningen och på lyssningsläget, så att AI-knappen byter
+/// läge av sig själv. Knappen står i aktivt läge medan en igenkänning kör,
+/// och hela tiden så länge Lyssningsläge är på — då lyssnar appen faktiskt,
+/// även mellan försöken.
 ///
-/// Knappens läge märks ut, så att bubblan kan växa ur dess ljudvågor.
+/// Knappens läge märks ut, så att träffen kan växa ur dess ljudvågor.
 /// Märkningen ritar ingenting och ändrar inte knappens utseende.
 @MainActor
 private struct AIHeaderButton: View {
     @ObservedObject var recognizer: ShazamRecognizer
+    @ObservedObject var listening: ListeningMode
     var onTap: () -> Void
 
     var body: some View {
-        TRAIButton(active: recognizer.isRunning, action: onTap)
+        TRAIButton(active: recognizer.isRunning || listening.isOn, action: onTap)
             .anchorPreference(key: AIButtonAnchorKey.self, value: .bounds) { $0 }
     }
 }

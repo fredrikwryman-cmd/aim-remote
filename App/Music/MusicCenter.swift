@@ -62,7 +62,7 @@ final class MusicCenter: ObservableObject {
             // Lyssningsläget tar över mikrofonen igen, om det är på.
             self?.listening.resumeAfterRecognition()
         }
-        listening.onAccept = { [weak self] in
+        listening.onMusicHeard = { [weak self] in
             self?.recognizer.start()
         }
     }

@@ -87,7 +87,7 @@ private final class StreamAnalyzerBox {
 
 /// Lyssningsläget. Användaren slår på det själv. Med Apples inbyggda
 /// ljudklassificerare känner appen igen att det spelas musik, och först när
-/// den är säker nog frågar den om användaren vill veta vilken låt det är.
+/// den är säker nog startar den en igenkänning. Ingen fråga ställs.
 ///
 /// Läget stängs när appen går i bakgrunden, och det syns alltid i
 /// gränssnittet att det är på.
@@ -95,15 +95,14 @@ private final class StreamAnalyzerBox {
 final class ListeningMode: NSObject, ObservableObject {
 
     @Published private(set) var isOn = false
-    /// Sant medan frågan ligger framme och väntar på ja eller nej.
-    @Published private(set) var isAsking = false
     /// Senaste säkerheten klassificeraren rapporterat, 0 till 1. Visas i
     /// testgränssnittet så att tröskeln går att se i praktiken.
     @Published private(set) var confidence: Double = 0
     @Published private(set) var message: String?
 
-    /// Anropas när användaren svarat ja på frågan.
-    var onAccept: (() -> Void)?
+    /// Anropas när läget hört musik säkert nog. Igenkänningen startar då
+    /// direkt, utan att användaren får en fråga.
+    var onMusicHeard: (() -> Void)?
 
     private var gate = ListeningGate()
     private let box = StreamAnalyzerBox()
@@ -130,23 +129,7 @@ final class ListeningMode: NSObject, ObservableObject {
         stopAnalysis()
         gate.reset()
         isOn = false
-        isAsking = false
         confidence = 0
-    }
-
-    /// Frågan besvarad med ja: analysen pausas medan igenkänningen kör.
-    func accept() {
-        guard isAsking else { return }
-        isAsking = false
-        stopAnalysis()
-        onAccept?()
-    }
-
-    /// Frågan besvarad med nej. Väntetiden har redan börjat.
-    func decline() {
-        guard isAsking else { return }
-        isAsking = false
-        gate.resetStreak()
     }
 
     /// Igenkänningen startar: analysen pausas så att mikrofonen och
@@ -203,13 +186,17 @@ final class ListeningMode: NSObject, ObservableObject {
         confidence = 0
     }
 
-    /// Väger in ett avsnitt och ställer frågan när spärren släpper igenom.
+    /// Väger in ett avsnitt och startar en igenkänning när spärren släpper
+    /// igenom. Tröskeln och väntetiden ligger kvar i `ListeningGate`:
+    /// `consider` räknar frågan som ställd, så nästa start kan komma först
+    /// efter väntetiden.
     private func handle(confidence value: Double, at now: TimeInterval) {
-        guard isOn, !isAsking else { return }
+        guard isOn else { return }
         confidence = value
         if gate.consider(confidence: value, at: now) {
-            isAsking = true
-            TRHaptics.selection()
+            // Igenkänningen pausar analysen själv, genom `onStart` i
+            // ShazamRecognizer, så mikrofonen är fri när den börjar.
+            onMusicHeard?()
         }
     }
 }

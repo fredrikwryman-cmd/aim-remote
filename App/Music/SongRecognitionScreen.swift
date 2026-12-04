@@ -12,8 +12,10 @@ import UIKit
 // Lägena, med facits nummer:
 //   01 vilande · 02 lyssnar · 03 låt hittad · 04 tillagd i spellistan
 //   05 ingen träff · 06 inget nät · 07 mikrofonen nekad · 08 historik
-//   09 tillåt Apple Music · 11 frågan från lyssningsläget
-//   14 Apple Music-prenumeration krävs
+//   09 tillåt Apple Music · 14 Apple Music-prenumeration krävs
+//
+// Läge 11, frågan från lyssningsläget, är borta: lyssningsläget startar
+// igenkänningen själv (direktiv 48).
 // ===========================================================================
 
 @MainActor
@@ -62,13 +64,10 @@ struct SongRecognitionScreen: View {
             VStack(spacing: 0) {
                 header
                 ScrollView {
-                    VStack(spacing: 0) {
-                        content
-                        diagnosticsRow
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.top, 4)
-                    .padding(.bottom, 16)
+                    content
+                        .padding(.horizontal, 22)
+                        .padding(.top, 4)
+                        .padding(.bottom, 16)
                 }
             }
         }
@@ -150,7 +149,7 @@ struct SongRecognitionScreen: View {
         }
     }
 
-    // MARK: - 01 vilande, med 11 frågan
+    // MARK: - 01 vilande
 
     private var idleView: some View {
         let colors = TRSongColors.of(scheme)
@@ -167,40 +166,8 @@ struct SongRecognitionScreen: View {
                     Text("Känn igen låten")
                 }
                 listeningCard
-                if listening.isAsking { askCard }
                 historyLink
             }
-        }
-    }
-
-    /// 11: frågan när lyssningsläget hör musik.
-    private var askCard: some View {
-        let colors = TRSongColors.of(scheme)
-        return SongCard {
-            VStack(spacing: 12) {
-                Text("Vill du veta vilken låt det är?")
-                    .font(TRSongFont.regular(16))
-                    .foregroundStyle(colors.ink)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    SongButton(height: 44, action: {
-                        TRHaptics.selection()
-                        saved = nil
-                        listening.accept()
-                    }) {
-                        Text("Ja")
-                    }
-                    SongButton(kind: .secondary, height: 44, action: {
-                        TRHaptics.selection()
-                        listening.decline()
-                    }) {
-                        Text("Nej")
-                    }
-                }
-            }
-            .padding(.top, 10)
-            .padding(.bottom, 12)
         }
     }
 
@@ -678,43 +645,6 @@ struct SongRecognitionScreen: View {
             .clipShape(shape)
             .frame(width: 52, height: 52)
             .accessibilityHidden(true)
-    }
-
-    // MARK: - TILLFÄLLIGT (direktiv 47): diagnosraden
-
-    // Raden längst ner på skärmen visar vad igenkänningen gör och varför den
-    // inte gör något. Den tas bort när Fredrik bekräftat att igenkänningen
-    // fungerar, tillsammans med `route` och `diagnosis` i ShazamRecognizer.
-
-    private var diagnosticsRow: some View {
-        let colors = TRSongColors.of(scheme)
-        return Text(diagnosticsText)
-            .font(TRSongFont.regular(11))
-            .foregroundStyle(colors.muted)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 20)
-    }
-
-    private var diagnosticsText: String {
-        let state: String
-        switch recognizer.phase {
-        case .idle: state = "vilande"
-        case .listening: state = "lyssnar"
-        case .found: state = "träff"
-        case .failed: state = "fel"
-        }
-        let mic: String
-        switch MicrophoneAccess.state {
-        case .granted: mic = "tillåten"
-        case .denied: mic = "nekad"
-        case .notDetermined: mic = "ej frågad"
-        }
-        return "TILLFÄLLIGT · läge \(state) · väg \(recognizer.route ?? "—")"
-            + " · felkod \(recognizer.diagnosis ?? "—")"
-            + " · mikrofon \(mic)"
-            + " · lyssningsläge \(listening.isOn ? "på" : "av")"
     }
 
     // MARK: - Handlingarna

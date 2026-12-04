@@ -31,10 +31,6 @@ final class ShazamRecognizer: NSObject, ObservableObject {
     @Published private(set) var song: RecognizedSong?
     /// Beskedet till användaren, alltid på svenska. nil betyder inget besked.
     @Published private(set) var message: String?
-    /// TILLFÄLLIGT (direktiv 43): den exakta felkoden under beskedet, och
-    /// vilken väg som kördes. Följer med testskärmen och tas bort med den.
-    @Published private(set) var diagnosis: String?
-    @Published private(set) var route: String?
 
     /// Varför den senaste igenkänningen misslyckades. Styr vilken av
     /// skärmens felbilder som visas: ingen träff, inget nät eller nekad
@@ -71,7 +67,7 @@ final class ShazamRecognizer: NSObject, ObservableObject {
     private var deadline: Task<Void, Never>?
     /// Senaste felet från ramverket. Lyssningen fortsätter, och felet
     /// rapporteras först om tiden går ut utan träff.
-    private var pending: (text: String, detail: String, kind: Failure)?
+    private var pending: (text: String, kind: Failure)?
 
     var isRunning: Bool { phase == .listening }
 
@@ -82,10 +78,8 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         phase = .listening
         song = nil
         message = nil
-        diagnosis = nil
         failure = nil
         pending = nil
-        route = nil
         // Lyssningsläget (eller något annat som lyssnar) släpper mikrofonen
         // och ljudsessionen innan igenkänningen tar dem. Ligger den kvar får
         // SHManagedSession inget ljud.
@@ -93,7 +87,7 @@ final class ShazamRecognizer: NSObject, ObservableObject {
 
         Task {
             guard await MicrophoneAccess.request() else {
-                fail(MicrophoneAccess.deniedMessage, detail: nil, kind: .microphone)
+                fail(MicrophoneAccess.deniedMessage, kind: .microphone)
                 return
             }
             guard phase == .listening else { return }
@@ -126,9 +120,9 @@ final class ShazamRecognizer: NSObject, ObservableObject {
             // Tiden ute. Fanns ett fel på vägen är det det som redovisas,
             // annars var det helt enkelt ingen träff.
             if let pending {
-                fail(pending.text, detail: pending.detail, kind: pending.kind)
+                fail(pending.text, kind: pending.kind)
             } else {
-                fail(Self.noMatchText, detail: nil, kind: .noMatch)
+                fail(Self.noMatchText, kind: .noMatch)
             }
         }
     }
@@ -139,7 +133,6 @@ final class ShazamRecognizer: NSObject, ObservableObject {
     private func beginManaged() {
         let session = SHManagedSession()
         managed = session
-        route = "SHManagedSession (iOS 17+)"
         managedTask = Task { [weak self] in
             let result = await session.result()
             guard let self, !Task.isCancelled else { return }
@@ -147,13 +140,11 @@ final class ShazamRecognizer: NSObject, ObservableObject {
             case .match(let match):
                 self.succeed(Self.song(from: match))
             case .noMatch:
-                self.fail(Self.noMatchText, detail: nil, kind: .noMatch)
+                self.fail(Self.noMatchText, kind: .noMatch)
             case .error(let error, _):
                 self.report(error, immediate: true)
             @unknown default:
-                self.fail(Self.noMatchText,
-                          detail: "okänt svar från SHManagedSession",
-                          kind: .noMatch)
+                self.fail(Self.noMatchText, kind: .noMatch)
             }
         }
     }
@@ -166,11 +157,10 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         self.session = session
 
         guard let feed = ShazamAudioFeed(session: session) else {
-            fail("Mikrofonen kunde inte förberedas.", detail: "AVAudioFormat gick inte att skapa")
+            fail("Mikrofonen kunde inte förberedas.")
             return
         }
         self.feed = feed
-        route = "SHSession + appens mikrofon (iOS 16) · \(feed.targetDescription)"
 
         do {
             token = try MusicAudioEngine.shared.attach { buffer, _ in
@@ -181,8 +171,8 @@ final class ShazamRecognizer: NSObject, ObservableObject {
             }
         } catch {
             let text = (error as? LocalizedError)?.errorDescription
-            fail(text ?? "Mikrofonen kunde inte startas.",
-                 detail: Self.describe(error as NSError))
+            Self.log.error("Latigenkanning: \(Self.describe(error as NSError), privacy: .public)")
+            fail(text ?? "Mikrofonen kunde inte startas.")
         }
     }
 
@@ -213,18 +203,16 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         teardown()
         song = found
         message = nil
-        diagnosis = nil
         failure = nil
         phase = .found
         onMatch?(found)
         onFinish?()
     }
 
-    private func fail(_ text: String, detail: String?, kind: Failure = .service) {
+    private func fail(_ text: String, kind: Failure = .service) {
         guard phase == .listening else { return }
         teardown()
         message = text
-        diagnosis = detail
         failure = kind
         phase = .failed
         onFinish?()
@@ -232,9 +220,9 @@ final class ShazamRecognizer: NSObject, ObservableObject {
 
     /// Lägger undan ett fel utan att avbryta. Går tiden ut utan träff är det
     /// det här felet som visas.
-    private func remember(_ text: String, _ detail: String, _ kind: Failure) {
+    private func remember(_ text: String, _ kind: Failure) {
         guard phase == .listening else { return }
-        pending = (text, detail, kind)
+        pending = (text, kind)
     }
 
     // MARK: - Felen
@@ -314,9 +302,9 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         }
 
         if fatal {
-            fail(text, detail: detail, kind: kind)
+            fail(text, kind: kind)
         } else {
-            remember(text, detail, kind)
+            remember(text, kind)
         }
     }
 
@@ -387,8 +375,6 @@ private final class ShazamAudioFeed {
         self.session = session
         self.target = target
     }
-
-    var targetDescription: String { "48000 Hz mono Float32" }
 
     func feed(_ buffer: AVAudioPCMBuffer) {
         lock.lock()
