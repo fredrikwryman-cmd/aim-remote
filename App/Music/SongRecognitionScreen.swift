@@ -513,9 +513,21 @@ struct SongRecognitionScreen: View {
                 .padding(.horizontal, 6)
                 .padding(.bottom, 20)
                 .frame(maxWidth: .infinity)
-            SongButton(action: { Task { await allowAppleMusic() } }) {
-                TRSongIcon.notes(colors.buttonInk)
-                Text("Tillåt Apple Music")
+            // Två vägar vidare: Apple Music, eller appens egen spellista.
+            // Valet visas varje gång, så länge Apple Music inte är tillåtet.
+            VStack(spacing: 10) {
+                SongButton(action: { Task { await allowAppleMusic() } }) {
+                    TRSongIcon.notes(colors.buttonInk)
+                    Text("Tillåt Apple Music")
+                }
+                SongButton(kind: .secondary, action: {
+                    TRHaptics.selection()
+                    guard let song else { return }
+                    saveInApp(song)
+                }) {
+                    TRSongIcon.plus(colors.ink)
+                    Text("Spara i appen")
+                }
             }
             if let text = playlist.message {
                 Text(text)
@@ -973,14 +985,20 @@ struct SongRecognitionScreen: View {
     private func add(_ song: RecognizedSong) {
         TRHaptics.selection()
         guard playlist.access == .ready else {
-            // Utan tillstånd eller prenumeration sparas låten i appens egen
-            // spellista på telefonen, och läge 04 visas som vanligt.
-            local.add(song)
-            saved = song
-            page = .main
+            // Utan tillstånd eller prenumeration får användaren välja:
+            // tillåta Apple Music eller spara i appens egen spellista.
+            page = .permission
             return
         }
         Task { await store(song) }
+    }
+
+    /// Låten sparas i appens egen spellista på telefonen, och läge 04 visas
+    /// som vanligt.
+    private func saveInApp(_ song: RecognizedSong) {
+        local.add(song)
+        saved = song
+        page = .main
     }
 
     private func store(_ song: RecognizedSong) async {
@@ -993,14 +1011,16 @@ struct SongRecognitionScreen: View {
 
     private func allowAppleMusic() async {
         await playlist.requestAccess()
-        switch playlist.access {
-        case .ready:
+        if playlist.access == .ready {
             if let song = recognizer.song { await store(song) } else { page = .main }
-        case .noSubscription:
-            page = .noSubscription
-        case .notDetermined, .denied:
-            // Beskedet från Apple Music står kvar på sidan.
-            break
+            return
+        }
+        // Nej till Apple Music, eller inget abonnemang: låten sparas i
+        // appens egen spellista i stället.
+        if let song = recognizer.song {
+            saveInApp(song)
+        } else {
+            page = .main
         }
     }
 
