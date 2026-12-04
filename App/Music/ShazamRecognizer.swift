@@ -45,6 +45,9 @@ final class ShazamRecognizer: NSObject, ObservableObject {
 
     @Published private(set) var failure: Failure?
 
+    /// Anropas allra först i `start()`, innan mikrofonen begärs, så att
+    /// det som håller mikrofonen eller ljudsessionen kan släppa den.
+    var onStart: (() -> Void)?
     /// Anropas när en låt känts igen, så att historiken och spellistan kan
     /// ta emot den.
     var onMatch: ((RecognizedSong) -> Void)?
@@ -82,6 +85,11 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         diagnosis = nil
         failure = nil
         pending = nil
+        route = nil
+        // Lyssningsläget (eller något annat som lyssnar) släpper mikrofonen
+        // och ljudsessionen innan igenkänningen tar dem. Ligger den kvar får
+        // SHManagedSession inget ljud.
+        onStart?()
 
         Task {
             guard await MicrophoneAccess.request() else {

@@ -149,6 +149,16 @@ final class ListeningMode: NSObject, ObservableObject {
         gate.resetStreak()
     }
 
+    /// Igenkänningen startar: analysen pausas så att mikrofonen och
+    /// ljudsessionen släpps. Läget står kvar påslaget, och
+    /// `resumeAfterRecognition` startar analysen igen när igenkänningen är
+    /// klar. Utan den här pausen håller motorn ingången, och
+    /// `SHManagedSession` får inget ljud att känna igen.
+    func pauseForRecognition() {
+        guard token != nil else { return }
+        stopAnalysis()
+    }
+
     /// Anropas när en igenkänning är klar, så att läget lyssnar igen.
     func resumeAfterRecognition() {
         guard isOn, token == nil else { return }

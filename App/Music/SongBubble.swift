@@ -61,6 +61,9 @@ enum TRBubble {
 @MainActor
 struct SongBubble: View {
     var song: RecognizedSong
+    /// Sätts när något utanför bubblan stänger den, till exempel ett tryck
+    /// bredvid den. Bubblan tonar bort utan att öppna någonting.
+    var dismiss: Bool = false
     /// Ett tryck: bubblan stängs och Låtigenkänning öppnas i läget Låt hittad.
     var onOpen: () -> Void
     /// Bubblan är färdig och kan tas bort.
@@ -126,6 +129,9 @@ struct SongBubble: View {
         .accessibilityLabel(Self.spoken(song))
         .onAppear { appear() }
         .onDisappear { clock?.cancel() }
+        .onChange(of: dismiss) { close in
+            if close { leave() }
+        }
     }
 
     // MARK: - Bubblan
@@ -195,9 +201,18 @@ struct SongBubble: View {
     }
 
     private func tapped() {
+        // Samma lätta tick som appens andra knappar ger.
+        TRHaptics.play(.key)
+        onOpen()
+        leave()
+    }
+
+    /// Bubblan tonar bort och är sedan färdig. Används både av trycket på
+    /// bubblan och av ett tryck bredvid den.
+    private func leave() {
+        guard stage == .shown else { return }
         clock?.cancel()
         stage = .leaving
-        onOpen()
         clock = Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(TRBubble.fadeOut * 1_000_000_000))
             guard !Task.isCancelled else { return }

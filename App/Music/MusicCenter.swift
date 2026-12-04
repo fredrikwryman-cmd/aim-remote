@@ -50,6 +50,11 @@ final class MusicCenter: ObservableObject {
     let playlist = MusicPlaylistService()
 
     init() {
+        recognizer.onStart = { [weak self] in
+            // Lyssningsläget släpper mikrofonen och ljudsessionen innan
+            // igenkänningen startar, och tar dem igen när den är klar.
+            self?.listening.pauseForRecognition()
+        }
         recognizer.onMatch = { [weak self] song in
             self?.history.add(song)
         }

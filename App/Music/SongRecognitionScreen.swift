@@ -62,10 +62,13 @@ struct SongRecognitionScreen: View {
             VStack(spacing: 0) {
                 header
                 ScrollView {
-                    content
-                        .padding(.horizontal, 22)
-                        .padding(.top, 4)
-                        .padding(.bottom, 16)
+                    VStack(spacing: 0) {
+                        content
+                        diagnosticsRow
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 4)
+                    .padding(.bottom, 16)
                 }
             }
         }
@@ -675,6 +678,43 @@ struct SongRecognitionScreen: View {
             .clipShape(shape)
             .frame(width: 52, height: 52)
             .accessibilityHidden(true)
+    }
+
+    // MARK: - TILLFÄLLIGT (direktiv 47): diagnosraden
+
+    // Raden längst ner på skärmen visar vad igenkänningen gör och varför den
+    // inte gör något. Den tas bort när Fredrik bekräftat att igenkänningen
+    // fungerar, tillsammans med `route` och `diagnosis` i ShazamRecognizer.
+
+    private var diagnosticsRow: some View {
+        let colors = TRSongColors.of(scheme)
+        return Text(diagnosticsText)
+            .font(TRSongFont.regular(11))
+            .foregroundStyle(colors.muted)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 20)
+    }
+
+    private var diagnosticsText: String {
+        let state: String
+        switch recognizer.phase {
+        case .idle: state = "vilande"
+        case .listening: state = "lyssnar"
+        case .found: state = "träff"
+        case .failed: state = "fel"
+        }
+        let mic: String
+        switch MicrophoneAccess.state {
+        case .granted: mic = "tillåten"
+        case .denied: mic = "nekad"
+        case .notDetermined: mic = "ej frågad"
+        }
+        return "TILLFÄLLIGT · läge \(state) · väg \(recognizer.route ?? "—")"
+            + " · felkod \(recognizer.diagnosis ?? "—")"
+            + " · mikrofon \(mic)"
+            + " · lyssningsläge \(listening.isOn ? "på" : "av")"
     }
 
     // MARK: - Handlingarna

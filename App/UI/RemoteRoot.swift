@@ -28,9 +28,14 @@ struct RemoteRoot: View {
     /// eftersom båda ska använda samma motor.
     @StateObject private var music = MusicCenter()
     @State private var musicOpen = false
-    /// Låten som pratbubblan berättar om, och vilken flik skärmen öppnades
-    /// från, så att flikraden under skärmen visar rätt flik.
+    /// Låten som pratbubblan berättar om.
     @State private var bubble: RecognizedSong?
+    /// Sätts av ett tryck bredvid bubblan, så att den tonar bort.
+    @State private var dismissBubble = false
+    /// Var bubblans spets låg senast AI-knappen fanns på skärmen. Utanför
+    /// fjärren finns ingen knapp att mäta på, och då ligger bubblan kvar på
+    /// samma plats som den har på fjärren.
+    @State private var lastBubbleSpot: CGPoint?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -42,8 +47,7 @@ struct RemoteRoot: View {
                         openPanel: { open($0) },
                         aiButton: AnyView(
                             AIHeaderButton(recognizer: music.recognizer,
-                                           onTap: { tapAI() },
-                                           onResult: { result($0) })
+                                           onTap: { tapAI() })
                         )
                     )
                     .transition(tabTransition)
@@ -94,24 +98,10 @@ struct RemoteRoot: View {
         // ingen panel ligger över den; bakgrunden stoppar den själv när
         // appen inte är aktiv eller Minska rörelse är på.
         .background(TRCanvasBackground(motionActive: tab == .remote && panel == nil))
-        // Pratbubblan växer ut ur AI-knappens ljudvågor. Knappens läge
-        // läses ur märkningen i AIHeaderButton, och spetsen läggs på
-        // staplarnas mitt.
-        .overlayPreferenceValue(AIButtonAnchorKey.self) { anchor in
-            GeometryReader { proxy in
-                ZStack(alignment: .topLeading) {
-                    if tab == .remote, let song = bubble, let anchor = anchor {
-                        SongBubble(song: song,
-                                   onOpen: { musicOpen = true },
-                                   onDone: { bubble = nil })
-                            // Spetsen läggs på staplarnas mitt, 5 pt över
-                            // deras mittlinje, som i facit.
-                            .offset(x: proxy[anchor].minX + TRAIButton.barsCenterX - TRBubble.tipX,
-                                    y: proxy[anchor].midY - TRBubble.tipLift)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
+        // Igenkänningen lyssnas på här, utanför flikarna, så att en träff
+        // blir en pratbubbla var i appen man än är. Vyn ritar ingenting.
+        .background {
+            RecognitionWatch(recognizer: music.recognizer) { result($0) }
         }
         .tint(TR.Colors.of(scheme).accentText)
         // Panelen växer ur den knapp som öppnade den. Knapparna märks med
@@ -125,6 +115,42 @@ struct RemoteRoot: View {
                 }
             }
         }
+        // Pratbubblan växer ut ur AI-knappens ljudvågor. Knappens läge
+        // läses ur märkningen i AIHeaderButton, och spetsen läggs på
+        // staplarnas mitt. Lagret ligger sist, så bubblan syns också ovanpå
+        // en öppen panel och ovanpå Låtigenkänning.
+        .overlayPreferenceValue(AIButtonAnchorKey.self) { anchor in
+            GeometryReader { proxy in
+                let rect = anchor.map { proxy[$0] }
+                let spot = rect.map { Self.bubbleSpot(for: $0) } ?? lastBubbleSpot
+                ZStack(alignment: .topLeading) {
+                    if let song = bubble, let spot {
+                        // Ett tryck bredvid bubblan stänger den. Ytan tar
+                        // trycket själv, så det går inte vidare till det
+                        // som ligger under.
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { dismissBubble = true }
+                        SongBubble(song: song,
+                                   dismiss: dismissBubble,
+                                   onOpen: { musicOpen = true },
+                                   onDone: {
+                                       bubble = nil
+                                       dismissBubble = false
+                                   })
+                            // Spetsen läggs på staplarnas mitt, 5 pt över
+                            // deras mittlinje, som i facit.
+                            .offset(x: spot.x, y: spot.y)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .onChange(of: rect) { current in
+                    guard let current else { return }
+                    let next = Self.bubbleSpot(for: current)
+                    if next != lastBubbleSpot { lastBubbleSpot = next }
+                }
+            }
+        }
         // Utseendet sätts här, i vyn som läser värdet. Låg det i App-kroppen
         // räknades skrivningen aldrig om till ett nytt colorScheme.
         .preferredColorScheme(AppearanceMode(rawValue: appearanceRaw)?.colorScheme)
@@ -133,10 +159,10 @@ struct RemoteRoot: View {
                    value: appearanceRaw)
         // Ett flikbyte är ett sätt att lämna skärmen. Skärmen stängs, men
         // igenkänningen och lyssningsläget fortsätter.
+        // Bubblan ligger kvar när man byter flik: den hör till träffen, inte
+        // till fjärren, och ligger på samma plats i båda flikarna.
         .onChange(of: tab) { _ in
             if musicOpen { musicOpen = false }
-            // Bubblan hör till fjärren och följer inte med till Inställningar.
-            bubble = nil
         }
         .onChange(of: connection.ready) { ready in
             if ready { TRHaptics.connected() }
@@ -150,7 +176,13 @@ struct RemoteRoot: View {
             // Mikrofonen får inte ligga kvar på när appen går i bakgrunden.
             // Förut stängde testskärmen den; nu kan AI-knappen starta
             // igenkänningen utan att skärmen är öppen.
-            if phase != .active { music.leftForeground() }
+            //
+            // Bara .background räknas. iOS ger .inactive också medan en
+            // systemruta ligger framme — bland annat frågan om mikrofonen —
+            // och när Kontrollcenter dras ner eller en avisering kommer in.
+            // Med `!= .active` avbröts igenkänningen av frågan om
+            // mikrofonen, direkt efter start och utan att något syntes.
+            if phase == .background { music.leftForeground() }
         }
         // Widgetens yta oppnar techrabbit://remote. Da visas fjarrskarmen och
         // en oppen panel stangs.
@@ -190,24 +222,23 @@ struct RemoteRoot: View {
         }
     }
 
-    /// Ett resultat från igenkänningen. En träff medan fjärren syns växer
-    /// som pratbubbla ur AI-knappen; ett besked öppnar Låtigenkänning som
-    /// förut. Ligger skärmen redan uppe visar den resultatet själv.
+    /// Ett resultat från igenkänningen. En träff växer som pratbubbla ur
+    /// AI-knappens plats, var i appen man än är. Ligger Låtigenkänning redan
+    /// uppe visar skärmen låten själv, och då kommer ingen bubbla.
+    /// Låtigenkänning öppnas aldrig av sig själv: ingen träff och fel syns
+    /// på skärmen nästa gång den öppnas.
     private func result(_ phase: ShazamRecognizer.Phase) {
-        guard !musicOpen else { return }
-        switch phase {
-        case .found:
-            guard let song = music.recognizer.song else { return }
-            if tab == .remote {
-                bubble = song
-            } else {
-                musicOpen = true
-            }
-        case .failed:
-            musicOpen = true
-        case .idle, .listening:
-            break
-        }
+        guard phase == .found, !musicOpen else { return }
+        guard let song = music.recognizer.song else { return }
+        dismissBubble = false
+        bubble = song
+    }
+
+    /// Bubblans läge: spetsen läggs på AI-knappens mittenstapel, 5 pt över
+    /// staplarnas mittlinje, som i facit.
+    private static func bubbleSpot(for rect: CGRect) -> CGPoint {
+        CGPoint(x: rect.minX + TRAIButton.barsCenterX - TRBubble.tipX,
+                y: rect.midY - TRBubble.tipLift)
     }
 
     private func origin(of panel: Panel,
@@ -272,9 +303,7 @@ struct RemoteRoot: View {
     }
 }
 
-/// Lyssnar på igenkänningen så att AI-knappen byter läge av sig själv, och
-/// lämnar resultatet vidare: en träff blir pratbubblan, ett besked öppnar
-/// Låtigenkänning. Ett avbrott lämnar läget idle och gör ingenting.
+/// Lyssnar på igenkänningen så att AI-knappen byter läge av sig själv.
 ///
 /// Knappens läge märks ut, så att bubblan kan växa ur dess ljudvågor.
 /// Märkningen ritar ingenting och ändrar inte knappens utseende.
@@ -282,11 +311,25 @@ struct RemoteRoot: View {
 private struct AIHeaderButton: View {
     @ObservedObject var recognizer: ShazamRecognizer
     var onTap: () -> Void
-    var onResult: (ShazamRecognizer.Phase) -> Void
 
     var body: some View {
         TRAIButton(active: recognizer.isRunning, action: onTap)
             .anchorPreference(key: AIButtonAnchorKey.self, value: .bounds) { $0 }
+    }
+}
+
+/// Lämnar igenkänningens resultat vidare. Vyn ligger utanför flikarna och
+/// finns därför kvar även när AI-knappen inte syns, så att en träff når
+/// pratbubblan också i Inställningar. Den ritar ingenting och tar inga tryck.
+@MainActor
+private struct RecognitionWatch: View {
+    @ObservedObject var recognizer: ShazamRecognizer
+    var onResult: (ShazamRecognizer.Phase) -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
             .onChange(of: recognizer.phase) { phase in
                 if phase == .found || phase == .failed { onResult(phase) }
             }
