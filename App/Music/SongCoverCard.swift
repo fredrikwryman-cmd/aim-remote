@@ -31,18 +31,13 @@ enum TRCover {
     static let side: CGFloat = 168
     /// Facit: `.card .big { border-radius:24px }`.
     static let radius: CGFloat = 24
-    /// Facit: `.card b { margin-top:12px }`.
-    static let titleGap: CGFloat = 12
+    /// Luften mellan texten och omslagets kanter.
+    static let textInset: CGFloat = 12
     /// Facit: `.card .big { box-shadow: … inset 0 0 0 1.5px rgba(255,255,255,.18) }`.
     static let edgeWidth: CGFloat = 1.5
     /// Facit: `transform-origin: 150px -10px`, räknat i kortets egen ruta.
     static let originX: CGFloat = 150
     static let originY: CGFloat = -10
-    /// Kortets höjd i facit: omslaget 168, luften 12, titelns radbox 19 ×
-    /// 1,2 och artistens 16 × 1,2. Används bara som startvärde innan
-    /// kortet mätts, så att skalningen växer ur rätt punkt redan i första
-    /// bildrutan. Det uppmätta värdet tar sedan över.
-    static let nominalHeight: CGFloat = 168 + 12 + 22.8 + 19.2
     /// Facit: kortets överkant ligger 14 pt under staplarnas mittlinje
     /// (`.card { top:112px }` mot staplarnas mitt på y 98).
     static let topBelowBarsCenter: CGFloat = 14
@@ -50,17 +45,6 @@ enum TRCover {
     static let seconds: Double = 10
     /// Facit: `.card.hide` tonar bort på 0,4 s.
     static let fadeOut: Double = 0.4
-
-    /// Facit: `.card b { color:#2fe06e }`, i ljust tema `#157535`.
-    static func title(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: 0x2FE06E) : Color(hex: 0x157535)
-    }
-
-    /// Facit: `.card span { color:var(--txt) }`, alltså `#F2F5F7` i mörkt
-    /// tema och `#111417` i ljust.
-    static func artist(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: 0xF2F5F7) : Color(hex: 0x111417)
-    }
 }
 
 @MainActor
@@ -82,20 +66,16 @@ struct SongCoverCard: View {
 
     @State private var stage: Stage = .hidden
     @State private var clock: Task<Void, Never>?
-    /// Kortets uppmätta höjd. Behövs för att räkna om facits
-    /// `transform-origin: 150px -10px` till en UnitPoint, eftersom höjden
-    /// beror på hur många rader titeln och artisten tar. Börjar på facits
-    /// egen höjd och mäts om när kortet ritats.
-    @State private var height: CGFloat = TRCover.nominalHeight
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Kortet växer ur facits punkt (150, −10): strax ovanför omslagets
-    /// högra del, där vågorna ligger.
+    /// högra del, där vågorna ligger. Kortet är omslaget, alltså lika högt
+    /// som brett.
     private var growAnchor: UnitPoint {
         UnitPoint(x: TRCover.originX / TRCover.side,
-                  y: TRCover.originY / max(height, 1))
+                  y: TRCover.originY / TRCover.side)
     }
 
     private var scale: CGFloat {
@@ -131,17 +111,9 @@ struct SongCoverCard: View {
         Button {
             tapped()
         } label: {
-            card
+            cover
         }
         .buttonStyle(.plain)
-        .background {
-            // Mäter kortet utan att påverka dess storlek.
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { set(proxy.size.height) }
-                    .onChange(of: proxy.size.height) { set($0) }
-            }
-        }
         .scaleEffect(scale, anchor: growAnchor)
         .animation(scaleAnimation, value: stage)
         .opacity(stage == .shown ? 1 : 0)
@@ -154,39 +126,35 @@ struct SongCoverCard: View {
         }
     }
 
-    private func set(_ measured: CGFloat) {
-        guard measured > 0, measured != height else { return }
-        height = measured
-    }
-
     // MARK: - Kortet
 
-    /// Facit: `.card { width:168px; text-align:center }` med omslaget,
-    /// titeln och artisten under varandra.
-    private var card: some View {
-        VStack(spacing: 0) {
-            cover
+    /// Titeln och artisten ligger inne i omslaget, nedtill till vänster,
+    /// på en mörk toning så att de går att läsa mot vilken bild som helst.
+    /// En rad var, klippt med … i slutet.
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
             Text(song.title)
                 .font(.custom("Archivo-ExtraBold", size: 19))
-                .foregroundColor(TRCover.title(scheme))
-                // .card b { text-shadow: 0 2px 8px rgba(0,0,0,.6) }, borta i
-                // ljust tema. CSS-oskärpa är ungefär dubbla SwiftUIs radie.
-                .shadow(color: textShadow(0.6), radius: 4, y: 2)
-                .padding(.top, TRCover.titleGap)
+                .foregroundColor(.white)
+                .lineLimit(1)
             Text(song.artist)
                 .font(.custom("Archivo-SemiBold", size: 16))
-                .foregroundColor(TRCover.artist(scheme))
-                // .card span { text-shadow: 0 2px 8px rgba(0,0,0,.5) }
-                .shadow(color: textShadow(0.5), radius: 4, y: 2)
+                .foregroundColor(.white.opacity(0.85))
+                .lineLimit(1)
         }
-        .multilineTextAlignment(.center)
-        .frame(width: TRCover.side)
+        .truncationMode(.tail)
+        // Luften läggs innan bredden sätts, så att texten får omslagets
+        // bredd minus luften på båda sidor att klippa inom.
+        .padding(TRCover.textInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Facits textskuggor finns bara i mörkt tema:
-    /// `.phone.light .card b, .phone.light .card span { text-shadow:none }`.
-    private func textShadow(_ opacity: Double) -> Color {
-        scheme == .dark ? .black.opacity(opacity) : .clear
+    /// Toningen bakom texten: genomskinlig upptill, mörk längst ner.
+    private var shade: LinearGradient {
+        LinearGradient(stops: [.init(color: .clear, location: 0.45),
+                               .init(color: .black.opacity(0.8), location: 1)],
+                       startPoint: .top,
+                       endPoint: .bottom)
     }
 
     /// Omslaget: 168 × 168 med hörnradie 24, facits två skuggor och den
@@ -207,6 +175,10 @@ struct SongCoverCard: View {
             }
         }
         .frame(width: TRCover.side, height: TRCover.side)
+        // Toningen och texten ligger inne i omslaget och klipps med det, så
+        // att de följer hörnradien.
+        .overlay(alignment: .bottom) { shade }
+        .overlay(alignment: .bottomLeading) { words }
         .clipShape(shape)
         // box-shadow: 0 26px 30px rgba(0,0,0,.6), 0 8px 10px rgba(0,0,0,.4).
         // Skuggorna faller från omslaget, så de läggs bara när det finns ett.
