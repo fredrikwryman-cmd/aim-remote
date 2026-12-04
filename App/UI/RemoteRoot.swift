@@ -144,6 +144,10 @@ struct RemoteRoot: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // Utan bubbla tar lagret inga tryck. Lagret ligger över
+                // panelerna, och tog det tryck även när det var tomt gick
+                // panelernas stängknapp inte att träffa.
+                .allowsHitTesting(bubble != nil)
                 .onChange(of: rect) { current in
                     guard let current else { return }
                     let next = Self.bubbleSpot(for: current)
