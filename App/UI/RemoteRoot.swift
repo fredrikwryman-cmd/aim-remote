@@ -28,14 +28,14 @@ struct RemoteRoot: View {
     /// eftersom båda ska använda samma motor.
     @StateObject private var music = MusicCenter()
     @State private var musicOpen = false
-    /// Låten som pratbubblan berättar om.
-    @State private var bubble: RecognizedSong?
-    /// Sätts av ett tryck bredvid bubblan, så att den tonar bort.
-    @State private var dismissBubble = false
-    /// Var bubblans spets låg senast AI-knappen fanns på skärmen. Utanför
-    /// fjärren finns ingen knapp att mäta på, och då ligger bubblan kvar på
-    /// samma plats som den har på fjärren.
-    @State private var lastBubbleSpot: CGPoint?
+    /// Låten som omslagskortet visar.
+    @State private var found: RecognizedSong?
+    /// Sätts av ett tryck bredvid kortet, så att det tonar bort.
+    @State private var dismissCard = false
+    /// Var kortets övre vänstra hörn låg senast AI-knappen fanns på
+    /// skärmen. Utanför fjärren finns ingen knapp att mäta på, och då ligger
+    /// kortet kvar på samma plats som det har på fjärren.
+    @State private var lastCardSpot: CGPoint?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -100,7 +100,7 @@ struct RemoteRoot: View {
         // appen inte är aktiv eller Minska rörelse är på.
         .background(TRCanvasBackground(motionActive: tab == .remote && panel == nil))
         // Igenkänningen lyssnas på här, utanför flikarna, så att en träff
-        // blir en pratbubbla var i appen man än är. Vyn ritar ingenting.
+        // blir ett omslagskort var i appen man än är. Vyn ritar ingenting.
         .background {
             RecognitionWatch(recognizer: music.recognizer) { result($0) }
         }
@@ -116,43 +116,40 @@ struct RemoteRoot: View {
                 }
             }
         }
-        // Pratbubblan växer ut ur AI-knappens ljudvågor. Knappens läge
-        // läses ur märkningen i AIHeaderButton, och spetsen läggs på
-        // staplarnas mitt. Lagret ligger sist, så bubblan syns också ovanpå
-        // en öppen panel och ovanpå Låtigenkänning.
+        // Omslagskortet växer fram ur AI-knappens ljudvågor. Knappens läge
+        // läses ur märkningen i AIHeaderButton. Lagret ligger sist, så
+        // kortet syns också ovanpå en öppen panel och ovanpå Låtigenkänning.
         .overlayPreferenceValue(AIButtonAnchorKey.self) { anchor in
             GeometryReader { proxy in
                 let rect = anchor.map { proxy[$0] }
-                let spot = rect.map { Self.bubbleSpot(for: $0) } ?? lastBubbleSpot
+                let spot = rect.map { Self.cardSpot(for: $0) } ?? lastCardSpot
                 ZStack(alignment: .topLeading) {
-                    if let song = bubble, let spot {
-                        // Ett tryck bredvid bubblan stänger den. Ytan tar
+                    if let song = found, let spot {
+                        // Ett tryck bredvid kortet stänger det. Ytan tar
                         // trycket själv, så det går inte vidare till det
                         // som ligger under.
                         Color.clear
                             .contentShape(Rectangle())
-                            .onTapGesture { dismissBubble = true }
-                        SongBubble(song: song,
-                                   dismiss: dismissBubble,
-                                   onOpen: { musicOpen = true },
-                                   onDone: {
-                                       bubble = nil
-                                       dismissBubble = false
-                                   })
-                            // Spetsen läggs på staplarnas mitt, 5 pt över
-                            // deras mittlinje, som i facit.
+                            .onTapGesture { dismissCard = true }
+                        SongCoverCard(song: song,
+                                      dismiss: dismissCard,
+                                      onOpen: { musicOpen = true },
+                                      onDone: {
+                                          found = nil
+                                          dismissCard = false
+                                      })
                             .offset(x: spot.x, y: spot.y)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                // Utan bubbla tar lagret inga tryck. Lagret ligger över
+                // Utan kort tar lagret inga tryck. Lagret ligger över
                 // panelerna, och tog det tryck även när det var tomt gick
                 // panelernas stängknapp inte att träffa.
-                .allowsHitTesting(bubble != nil)
+                .allowsHitTesting(found != nil)
                 .onChange(of: rect) { current in
                     guard let current else { return }
-                    let next = Self.bubbleSpot(for: current)
-                    if next != lastBubbleSpot { lastBubbleSpot = next }
+                    let next = Self.cardSpot(for: current)
+                    if next != lastCardSpot { lastCardSpot = next }
                 }
             }
         }
@@ -164,7 +161,7 @@ struct RemoteRoot: View {
                    value: appearanceRaw)
         // Ett flikbyte är ett sätt att lämna skärmen. Skärmen stängs, men
         // igenkänningen och lyssningsläget fortsätter.
-        // Bubblan ligger kvar när man byter flik: den hör till träffen, inte
+        // Kortet ligger kvar när man byter flik: det hör till träffen, inte
         // till fjärren, och ligger på samma plats i båda flikarna.
         .onChange(of: tab) { _ in
             if musicOpen { musicOpen = false }
@@ -227,23 +224,23 @@ struct RemoteRoot: View {
         }
     }
 
-    /// Ett resultat från igenkänningen. En träff växer som pratbubbla ur
-    /// AI-knappens plats, var i appen man än är. Ligger Låtigenkänning redan
-    /// uppe visar skärmen låten själv, och då kommer ingen bubbla.
-    /// Låtigenkänning öppnas aldrig av sig själv: ingen träff och fel syns
-    /// på skärmen nästa gång den öppnas.
+    /// Ett resultat från igenkänningen. En träff växer fram som
+    /// omslagskort ur AI-knappens plats, var i appen man än är. Ligger
+    /// Låtigenkänning redan uppe visar skärmen låten själv, och då kommer
+    /// inget kort. Låtigenkänning öppnas aldrig av sig själv: ingen träff
+    /// och fel syns på skärmen nästa gång den öppnas.
     private func result(_ phase: ShazamRecognizer.Phase) {
         guard phase == .found, !musicOpen else { return }
         guard let song = music.recognizer.song else { return }
-        dismissBubble = false
-        bubble = song
+        dismissCard = false
+        found = song
     }
 
-    /// Bubblans läge: spetsen läggs på AI-knappens mittenstapel, 5 pt över
-    /// staplarnas mittlinje, som i facit.
-    private static func bubbleSpot(for rect: CGRect) -> CGPoint {
-        CGPoint(x: rect.minX + TRAIButton.barsCenterX - TRBubble.tipX,
-                y: rect.midY - TRBubble.tipLift)
+    /// Kortets övre vänstra hörn: högerjusterat under AI-knappen, med
+    /// överkanten 14 pt under staplarnas mittlinje, som i facit.
+    private static func cardSpot(for rect: CGRect) -> CGPoint {
+        CGPoint(x: rect.maxX - TRCard.side,
+                y: rect.midY + TRCard.topBelowBarsCenter)
     }
 
     private func origin(of panel: Panel,

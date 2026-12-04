@@ -59,6 +59,15 @@ body{margin:0;background:#05090b;color:#fff;font:16px/1.45 Archivo,system-ui,san
 .bub.hide{transform:scale(.6);opacity:0;transition:transform .4s ease-in,opacity .4s ease-in}
 .bub p{position:absolute;left:26px;right:14px;top:48px;margin:0;font-size:17px;line-height:1.32;font-weight:700;color:var(--bt)}
 .bub p b{color:var(--bh);font-weight:800}
+.bub .va{position:absolute;left:18px;right:16px;top:44px;height:76px;display:flex;align-items:center;gap:14px}
+.cv{width:72px;height:72px;flex:none;border-radius:14px;background:radial-gradient(circle at 55% 38%,#e9b38a 0 9%,transparent 10%),radial-gradient(ellipse at 55% 30%,#1a1a24 0 22%,transparent 23%),radial-gradient(ellipse at 55% 80%,#26283a 0 34%,transparent 35%),radial-gradient(circle at 20% 70%,#f19a3e 0 6%,transparent 18%),linear-gradient(160deg,#1d3b52,#0d1a26 60%,#2d1a12);box-shadow:0 10px 16px rgba(0,0,0,.45),0 3px 5px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,255,255,.15)}
+.tt{display:flex;flex-direction:column;min-width:0}.tt b{font-size:17px;font-weight:800;color:var(--bh);line-height:1.15}.tt span{font-size:16px;font-weight:600;color:var(--bt);margin-top:2px}
+/* Variant B: fristående omslagskort */
+.card{position:absolute;right:16px;top:112px;width:168px;z-index:5;cursor:pointer;text-align:center;transform-origin:150px -10px;transform:scale(.15);opacity:0;pointer-events:none;transition:transform .55s cubic-bezier(.2,1.45,.35,1),opacity .25s}
+.card.show{transform:none;opacity:1;pointer-events:auto}.card.hide{transform:scale(.6);opacity:0;transition:transform .4s ease-in,opacity .4s ease-in}
+.card .big{width:168px;height:168px;border-radius:24px;background:radial-gradient(circle at 55% 38%,#e9b38a 0 9%,transparent 10%),radial-gradient(ellipse at 55% 30%,#1a1a24 0 22%,transparent 23%),radial-gradient(ellipse at 55% 80%,#26283a 0 34%,transparent 35%),radial-gradient(circle at 20% 70%,#f19a3e 0 6%,transparent 18%),linear-gradient(160deg,#1d3b52,#0d1a26 60%,#2d1a12);box-shadow:0 26px 30px rgba(0,0,0,.6),0 8px 10px rgba(0,0,0,.4),inset 0 0 0 1.5px rgba(255,255,255,.18)}
+.card b{display:block;margin-top:12px;font-size:19px;font-weight:800;color:#2fe06e;text-shadow:0 2px 8px rgba(0,0,0,.6)}.card span{display:block;font-size:16px;font-weight:600;color:var(--txt);text-shadow:0 2px 8px rgba(0,0,0,.5)}
+.phone.light .card b{color:#157535;text-shadow:none}.phone.light .card span{text-shadow:none}
 .toast{position:absolute;left:50%;bottom:24px;transform:translate(-50%,10px);background:#0c2a1b;border:1px solid rgba(47,224,110,.5);padding:9px 14px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;white-space:nowrap;z-index:6}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 @keyframes shrink{to{transform:scaleX(0)}}
@@ -90,18 +99,21 @@ body{margin:0;background:#05090b;color:#fff;font:16px/1.45 Archivo,system-ui,san
   </div>
   <div class="bub" id="bub" role="status" aria-live="polite">
     <svg class="shape" viewBox="0 0 236 142" aria-hidden="true"><rect x="6" y="42" width="228" height="98" rx="41" style="fill:var(--bl)"/><path d="M40 32 H158 L192 1 L184 32 H186 Q226 32 226 72 V88 Q226 128 186 128 H40 Q2 128 2 88 V72 Q2 32 40 32 Z" style="fill:var(--bb);stroke:var(--bl)" stroke-width="1.8" stroke-linejoin="round"/></svg>
-    <p><b>Psst!</b> Låten heter<br><b>Dance Again</b> av<br><b>Kite</b>.</p>
+    <div class="va"><div class="cv"></div><div class="tt"><b>Dance Again</b><span>Kite</span></div></div>
   </div>
+<div class="card" id="card"><div class="big"></div><b>Dance Again</b><span>Kite</span></div>
 <div class="toast" id="toast">Öppnar Låtigenkänning</div>
 </div></div>
 <div class="ctl">
-  <button class="pri" id="again">Visa bubblan igen</button>
+  <button class="pri" id="again">Visa igen</button>
+  <button id="va">A: Bubbla med omslag</button>
+  <button id="vb">B: Fristående omslag</button>
   <button id="th">Byt till ljust tema</button>
 </div>
-<p class="hint">Appen lyssnar, vågorna spelar. När en låt känns igen växer bubblan ut ur vågorna, ligger kvar i tio sekunder och tonar sedan bort. Tryck på bubblan för att gå till Låtigenkänning. Tryck på vågorna för att stänga av och sätta på lyssningen.</p>
+<p class="hint">Appen lyssnar, vågorna spelar. När en låt känns igen växer bubblan ut ur vågorna, ligger kvar i tio sekunder och tonar sedan bort. Välj A eller B under telefonen. Tryck på omslaget för att gå till Låtigenkänning. Tryck på vågorna för att stänga av och sätta på lyssningen.</p>
 <script>
 {
-const ai=document.getElementById('ai'),bub=document.getElementById('bub');
+const ai=document.getElementById('ai');let bub=document.getElementById('bub');const B1=bub,B2=document.getElementById('card');
 let t=[];
 const clear=()=>{t.forEach(clearTimeout);t=[]};
 function pop(delay){clear();bub.classList.remove('show','hide');void bub.offsetWidth;
@@ -111,6 +123,9 @@ ai.addEventListener('click',()=>{const on=ai.classList.toggle('on');ai.setAttrib
 document.getElementById('again').addEventListener('click',()=>{if(!ai.classList.contains('on')){ai.classList.add('on');ai.setAttribute('aria-pressed',true)}pop(300)});
 bub.addEventListener('click',()=>{clear();bub.classList.add('hide');const to=document.getElementById('toast');to.classList.add('on');setTimeout(()=>{bub.classList.remove('show','hide');to.classList.remove('on')},1600)});
 document.getElementById('th').addEventListener('click',e=>{const l=document.getElementById('ph').classList.toggle('light');e.target.textContent=l?'Byt till mörkt tema':'Byt till ljust tema';pop(300)});
+document.getElementById('va').onclick=()=>{B2.classList.remove('show','hide');bub=B1;pop(200)};
+document.getElementById('vb').onclick=()=>{B1.classList.remove('show','hide');bub=B2;pop(200)};
+B2.addEventListener('click',()=>{clear();B2.classList.add('hide');const to=document.getElementById('toast');to.classList.add('on');setTimeout(()=>{B2.classList.remove('show','hide');to.classList.remove('on')},1600)});
 pop(1800);
 }
 </script>
