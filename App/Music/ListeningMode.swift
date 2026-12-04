@@ -118,22 +118,21 @@ final class ListeningMode: NSObject, ObservableObject {
 
     func turnOn() {
         guard !isOn else { return }
+        // Läget slås på med en gång, innan frågan om mikrofonen ställs.
+        // Reglaget läser `isOn`, och satte vi den först efteråt hann
+        // reglaget hoppa tillbaka till av och skriva av läget igen.
+        isOn = true
         message = nil
         Task {
             guard await MicrophoneAccess.request() else {
+                isOn = false
                 message = MicrophoneAccess.deniedMessage
                 return
             }
-            guard !isOn else { return }
-            guard !standingBy, !recognizing else {
-                // Mikrofonen är utlånad till musiken eller till en
-                // igenkänning. Läget är på och analysen startar när
-                // mikrofonen blir fri.
-                isOn = true
-                message = nil
-                return
-            }
-            start()
+            // Slogs läget av under frågan, eller är mikrofonen utlånad till
+            // musiken eller till en igenkänning, startar analysen inte här.
+            // Den startar när mikrofonen blir fri.
+            resumeIfFree()
         }
     }
 

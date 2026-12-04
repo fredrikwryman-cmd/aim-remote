@@ -104,6 +104,17 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         onFinish?()
     }
 
+    /// Nollställer resultatet så att skärmen visar startläget igen. Rör
+    /// ingenting i själva igenkänningen: den är redan avslutad när det här
+    /// kan hända. Låten står kvar, så att omslagskortet och sidorna som
+    /// läser den inte tappar den.
+    func reset() {
+        guard phase != .listening else { return }
+        phase = .idle
+        message = nil
+        failure = nil
+    }
+
     private func beginListening() {
         startDeadline()
         if #available(iOS 17.0, *) {

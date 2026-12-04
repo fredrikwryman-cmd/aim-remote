@@ -73,6 +73,12 @@ final class MusicPlaylistService: ObservableObject {
         playlist?.url
     }
 
+    /// Tar bort beskedet. Används när appen sparar i sin egen spellista i
+    /// stället: då ska inget stå kvar om Apple Music.
+    func clearMessage() {
+        message = nil
+    }
+
     /// Läser spellistans låtar ur biblioteket. Skapar ingen spellista: finns
     /// den inte är listan tom, och skärmen visar läge 13.
     func loadTracks() async {

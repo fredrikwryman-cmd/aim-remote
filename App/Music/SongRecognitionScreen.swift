@@ -150,19 +150,17 @@ struct SongRecognitionScreen: View {
     private var header: some View {
         let colors = TRSongColors.of(scheme)
         return HStack(spacing: 6) {
-            if page != .main {
+            // Pilen går ett steg bakåt. I startläget finns inget att gå
+            // tillbaka till, och då visas ingen pil.
+            if canGoBack {
                 SongIconButton(label: "Tillbaka") {
                     TRHaptics.selection()
-                    page = .main
+                    goBack()
                 } icon: {
                     TRSongIcon.back(colors.ink)
                 }
             }
-            Text("Låtigenkänning")
-                .font(TRSongFont.bold(21))
-                .tracking(-0.21)
-                .foregroundStyle(colors.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
             SongIconButton(label: "Stäng") {
                 TRHaptics.selection()
                 onClose()
@@ -174,6 +172,28 @@ struct SongRecognitionScreen: View {
         .padding(.top, 12)
         .padding(.bottom, 4)
         .frame(minHeight: 48)
+    }
+
+    /// Sant när det finns ett steg bakåt: en annan sida, eller ett läge
+    /// efter startläget.
+    private var canGoBack: Bool {
+        page != .main || mode != .idle
+    }
+
+    /// Ett steg bakåt. Står en annan sida framme går den tillbaka till
+    /// huvudsidan; står Låt hittad eller något av lägena efter den framme
+    /// går den tillbaka till startläget, där en ny lyssning kan startas.
+    private func goBack() {
+        if page != .main {
+            page = .main
+            return
+        }
+        saved = nil
+        if recognizer.isRunning {
+            recognizer.cancel()
+        } else {
+            recognizer.reset()
+        }
     }
 
     // MARK: - Sidorna
@@ -505,14 +525,7 @@ struct SongRecognitionScreen: View {
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 8)
             }
-            Text("Spara låtarna i en spellista i Apple Music.")
-                .font(TRSongFont.medium(16))
-                .foregroundStyle(colors.muted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 6)
-                .padding(.bottom, 20)
-                .frame(maxWidth: .infinity)
+            Spacer().frame(height: 20)
             // Två vägar vidare: Apple Music, eller appens egen spellista.
             // Valet visas varje gång, så länge Apple Music inte är tillåtet.
             VStack(spacing: 10) {
@@ -579,19 +592,16 @@ struct SongRecognitionScreen: View {
                     TRSongBars(height: 56, color: colors.accent)
                 }
             }
-            title(MusicPlaylistService.playlistName, size: 30)
-            Text(ownList ? "Sparad i appen · \(tracks.count) låtar"
-                         : "Apple Music · \(tracks.count) låtar")
-                .font(TRSongFont.regular(16))
-                .foregroundStyle(colors.muted)
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 18)
+            // Låten som spelas, annars första låten i listan. Samma stil
+            // som titeln och artisten på Låt hittad.
+            title(shown.title)
+            subtitle(shown.artist)
             SongButton(action: playAll) {
                 TRSongIcon.play(colors.buttonInk)
                 Text("Spela alla")
             }
-            // Gick uppspelningen inte, och var det inte behörigheten eller
-            // prenumerationen, syns det här i skärmens dämpade textstil.
+            // Gick uppspelningen inte syns det här i skärmens dämpade
+            // textstil. Läge 14 visas inte för ett sådant fel.
             if let text = nowTrouble {
                 Text(text)
                     .font(TRSongFont.regular(15))
@@ -996,6 +1006,8 @@ struct SongRecognitionScreen: View {
     /// Låten sparas i appens egen spellista på telefonen, och läge 04 visas
     /// som vanligt.
     private func saveInApp(_ song: RecognizedSong) {
+        // Inget besked ska stå kvar om Apple Music när låten sparas i appen.
+        playlist.clearMessage()
         local.add(song)
         saved = song
         page = .main
@@ -1015,8 +1027,13 @@ struct SongRecognitionScreen: View {
             if let song = recognizer.song { await store(song) } else { page = .main }
             return
         }
-        // Nej till Apple Music, eller inget abonnemang: låten sparas i
-        // appens egen spellista i stället.
+        // Ja till Apple Music men ingen prenumeration: läge 14. Ingenting
+        // sparas i appen då.
+        if playlist.access == .noSubscription {
+            page = .noSubscription
+            return
+        }
+        // Nej till Apple Music: låten sparas i appens egen spellista.
         if let song = recognizer.song {
             saveInApp(song)
         } else {
@@ -1034,10 +1051,7 @@ struct SongRecognitionScreen: View {
             return
         }
         guard playbackAllowed() else { return }
-        Task {
-            await playback.playAll(playlist.items)
-            await afterPlayback()
-        }
+        Task { await playback.playAll(playlist.items) }
     }
 
     /// Facits `play` på en rad: spelar låten, eller pausar den som spelas.
@@ -1048,10 +1062,7 @@ struct SongRecognitionScreen: View {
             return
         }
         guard playbackAllowed() else { return }
-        Task {
-            await playback.tap(track.id, in: playlist.items)
-            await afterPlayback()
-        }
+        Task { await playback.tap(track.id, in: playlist.items) }
     }
 
     /// Minispelarens paus och spela.
@@ -1060,10 +1071,7 @@ struct SongRecognitionScreen: View {
             Task { await preview.togglePause() }
             return
         }
-        Task {
-            await playback.togglePause()
-            await afterPlayback()
-        }
+        Task { await playback.togglePause() }
     }
 
     /// Minispelarens nästa.
@@ -1073,16 +1081,6 @@ struct SongRecognitionScreen: View {
             return
         }
         Task { await playback.next() }
-    }
-
-    /// Gick uppspelningen inte läser appen om prenumerationsläget. Är det
-    /// prenumerationen som fattas visas läge 14; annars står beskedet kvar.
-    private func afterPlayback() async {
-        guard playback.trouble != nil else { return }
-        await playlist.refresh()
-        guard playlist.access == .noSubscription else { return }
-        playback.clearTrouble()
-        page = .noSubscription
     }
 
     /// Kontrollen för uppspelningen i Apple Music. Används bara när den
