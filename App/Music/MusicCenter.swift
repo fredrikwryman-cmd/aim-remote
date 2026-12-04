@@ -66,6 +66,16 @@ final class MusicCenter: ObservableObject {
         listening.onMusicHeard = { [weak self] in
             self?.recognizer.start()
         }
+        playback.onSounding = { [weak self] sounding in
+            guard let self else { return }
+            if sounding {
+                // Musiken går först: lyssningsläget släpper mikrofonen och
+                // ljudanalysen. Reglaget står kvar påslaget.
+                self.listening.pauseForPlayback()
+            } else {
+                self.listening.resumeAfterPlayback()
+            }
+        }
     }
 
     /// Appen lämnar skärmen: mikrofonen stängs och lyssningsläget slås av.

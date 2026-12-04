@@ -319,7 +319,11 @@ private struct AIHeaderButton: View {
     var onTap: () -> Void
 
     var body: some View {
-        TRAIButton(active: recognizer.isRunning || listening.isOn, action: onTap)
+        // Står lyssningen stilla för att appen spelar musik visar knappen
+        // sovläge, fast reglaget är påslaget.
+        TRAIButton(active: recognizer.isRunning
+                   || (listening.isOn && !listening.standingBy),
+                   action: onTap)
             .anchorPreference(key: AIButtonAnchorKey.self, value: .bounds) { $0 }
     }
 }

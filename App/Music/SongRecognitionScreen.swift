@@ -538,6 +538,17 @@ struct SongRecognitionScreen: View {
                 TRSongIcon.play(colors.buttonInk)
                 Text("Spela alla")
             }
+            // Gick uppspelningen inte, och var det inte behörigheten eller
+            // prenumerationen, syns det här i skärmens dämpade textstil.
+            if let text = playback.trouble {
+                Text(text)
+                    .font(TRSongFont.regular(15))
+                    .foregroundStyle(colors.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 14)
+                    .frame(maxWidth: .infinity)
+            }
             // Facits `.sh` med `h2 { font-size: 20px }`.
             Text("Sparade låtar")
                 .font(TRSongFont.bold(20))

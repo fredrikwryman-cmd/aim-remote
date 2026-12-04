@@ -95,6 +95,9 @@ private final class StreamAnalyzerBox {
 final class ListeningMode: NSObject, ObservableObject {
 
     @Published private(set) var isOn = false
+    /// Sant medan analysen står stilla för att appen själv spelar musik.
+    /// Reglaget står kvar påslaget; det är bara mikrofonen som är utlånad.
+    @Published private(set) var standingBy = false
     /// Senaste säkerheten klassificeraren rapporterat, 0 till 1. Visas i
     /// testgränssnittet så att tröskeln går att se i praktiken.
     @Published private(set) var confidence: Double = 0
@@ -108,6 +111,8 @@ final class ListeningMode: NSObject, ObservableObject {
     private let box = StreamAnalyzerBox()
     private var token: UUID?
     private var soundRequest: SNClassifySoundRequest?
+    /// Sant medan en igenkänning håller mikrofonen.
+    private var recognizing = false
 
     // MARK: - Av och på
 
@@ -120,15 +125,26 @@ final class ListeningMode: NSObject, ObservableObject {
                 return
             }
             guard !isOn else { return }
+            guard !standingBy, !recognizing else {
+                // Mikrofonen är utlånad till musiken eller till en
+                // igenkänning. Läget är på och analysen startar när
+                // mikrofonen blir fri.
+                isOn = true
+                message = nil
+                return
+            }
             start()
         }
     }
 
     func turnOff() {
         guard isOn || token != nil else { return }
-        stopAnalysis()
+        // Spelar musiken rörs inte ljudsessionen, så att den inte tystnar.
+        stopAnalysis(releaseSession: !standingBy)
         gate.reset()
         isOn = false
+        standingBy = false
+        recognizing = false
         confidence = 0
     }
 
@@ -138,13 +154,37 @@ final class ListeningMode: NSObject, ObservableObject {
     /// klar. Utan den här pausen håller motorn ingången, och
     /// `SHManagedSession` får inget ljud att känna igen.
     func pauseForRecognition() {
+        recognizing = true
         guard token != nil else { return }
+        // Igenkänningen tar ljudsessionen själv, som förut.
         stopAnalysis()
     }
 
     /// Anropas när en igenkänning är klar, så att läget lyssnar igen.
     func resumeAfterRecognition() {
-        guard isOn, token == nil else { return }
+        recognizing = false
+        resumeIfFree()
+    }
+
+    /// Appen har börjat spela musik själv. Mikrofonen och ljudanalysen
+    /// släpps, men ljudsessionen rörs inte: musiken ska inte tystna.
+    /// Reglaget står kvar påslaget.
+    func pauseForPlayback() {
+        standingBy = true
+        guard token != nil else { return }
+        stopAnalysis(releaseSession: false)
+    }
+
+    /// Musiken är pausad eller slut: läget lyssnar igen om reglaget står på
+    /// och ingen igenkänning håller mikrofonen.
+    func resumeAfterPlayback() {
+        standingBy = false
+        resumeIfFree()
+    }
+
+    /// Startar analysen igen, men bara när mikrofonen är fri.
+    private func resumeIfFree() {
+        guard isOn, token == nil, !recognizing, !standingBy else { return }
         gate.resetStreak()
         start()
     }
@@ -176,10 +216,10 @@ final class ListeningMode: NSObject, ObservableObject {
         }
     }
 
-    private func stopAnalysis() {
+    private func stopAnalysis(releaseSession: Bool = true) {
         box.clear()
         if let token {
-            MusicAudioEngine.shared.detach(token)
+            MusicAudioEngine.shared.detach(token, releaseSession: releaseSession)
             self.token = nil
         }
         soundRequest = nil

@@ -20,9 +20,33 @@ final class MusicPlayback: ObservableObject {
 
     /// Låten som spelas, eller `nil` när inget spelas. Samma identitet som
     /// `PlaylistTrack.id`.
-    @Published private(set) var currentID: String?
+    @Published private(set) var currentID: String? {
+        didSet { tellSounding() }
+    }
     /// Sant när låten är pausad men fortfarande vald.
-    @Published private(set) var paused = false
+    @Published private(set) var paused = false {
+        didSet { tellSounding() }
+    }
+    /// Låten som spelas, så som spelaren själv beskriver den. Används när
+    /// låten inte längre finns i spellistan.
+    @Published private(set) var playing: PlaylistTrack?
+    /// Kort besked när en uppspelning inte gick. Står kvar till nästa
+    /// försök.
+    @Published private(set) var trouble: String?
+
+    /// Texten som visas när uppspelningen inte gick av något annat skäl än
+    /// behörighet eller prenumeration. De två har egna lägen, 09 och 14.
+    static let troubleMessage = "Kunde inte spela låten."
+
+    /// Sant medan appen själv spelar musik. Lyssningsläget står stilla så
+    /// länge, så att mikrofonen inte tar ljudet ifrån musiken.
+    var sounding: Bool { currentID != nil && !paused }
+
+    /// Anropas när uppspelningen börjar eller slutar låta.
+    var onSounding: ((Bool) -> Void)?
+
+    /// Det senast lämnade beskedet, så att samma sak inte sägs två gånger.
+    private var told = false
 
     /// Låtarna i kön, i spellistans ordning, så att Nästa vet vad som
     /// kommer efter och så att spelarens kö går att översätta tillbaka
@@ -37,10 +61,13 @@ final class MusicPlayback: ObservableObject {
     private var stateWatch: AnyCancellable?
     private var queueWatch: AnyCancellable?
 
-    /// Låten som spelas, för minispelaren.
+    /// Låten som spelas, för minispelaren och för raden.
     func current(in tracks: [PlaylistTrack]) -> PlaylistTrack? {
         guard let currentID else { return nil }
-        return tracks.first { $0.id == currentID }
+        if let found = tracks.first(where: { $0.id == currentID }) { return found }
+        // Låten finns inte i spellistan längre: spelarens egen beskrivning
+        // får stå kvar, så att minispelaren inte försvinner mitt i låten.
+        return playing
     }
 
     // MARK: - Spela
@@ -71,11 +98,15 @@ final class MusicPlayback: ObservableObject {
             player.pause()
             paused = true
         } else {
+            trouble = nil
+            // Musiken går först: pausen släpps innan spelaren startar, så
+            // att lyssningsläget har hunnit lämna mikrofonen.
+            paused = false
             do {
                 try await player.play()
-                paused = false
             } catch {
                 stop()
+                trouble = Self.troubleMessage
             }
         }
     }
@@ -93,6 +124,7 @@ final class MusicPlayback: ObservableObject {
         do {
             try await player.skipToNextEntry()
             index = step
+            playing = Self.describe(queue[step])
             currentID = queue[step].id.rawValue
             paused = false
         } catch {
@@ -112,8 +144,10 @@ final class MusicPlayback: ObservableObject {
     private func start(_ all: [Track], at position: Int, track: Track) async {
         // Appens eget läge sätts först, så att en läsning av spelaren mitt i
         // starten hittar rätt låt i den nya kön.
+        trouble = nil
         queue = all
         index = position
+        playing = Self.describe(track)
         currentID = track.id.rawValue
         paused = false
         do {
@@ -121,11 +155,20 @@ final class MusicPlayback: ObservableObject {
             try await player.play()
             watchPlayer()
         } catch {
-            // Vanligaste skälet är att abonnemanget inte får spela
-            // katalogen. Skärmen frågar MusicPlaylistService om det och
-            // visar läge 14.
+            // Behörighet och prenumeration har egna lägen, 09 och 14:
+            // skärmen frågar MusicPlaylistService om dem innan den spelar.
+            // Går det ändå inte säger beskedet det.
             stop()
+            trouble = Self.troubleMessage
         }
+    }
+
+    /// Låten så som spellistan visar den.
+    private static func describe(_ track: Track) -> PlaylistTrack {
+        PlaylistTrack(id: track.id.rawValue,
+                      title: track.title,
+                      artist: track.artistName,
+                      artworkURL: track.artwork?.url(width: 160, height: 160))
     }
 
     // MARK: - Spelarens eget läge
@@ -160,7 +203,10 @@ final class MusicPlayback: ObservableObject {
         }
         index = at
         let id = queue[at].id.rawValue
-        if currentID != id { currentID = id }
+        if currentID != id {
+            playing = Self.describe(queue[at])
+            currentID = id
+        }
         let standing = player.state.playbackStatus != .playing
         if paused != standing { paused = standing }
     }
@@ -169,7 +215,17 @@ final class MusicPlayback: ObservableObject {
         guard currentID != nil || paused || !queue.isEmpty else { return }
         queue = []
         index = nil
+        playing = nil
         currentID = nil
         paused = false
+    }
+
+    /// Säger till när uppspelningen börjar eller slutar låta, men bara när
+    /// det ändrats.
+    private func tellSounding() {
+        let now = sounding
+        guard now != told else { return }
+        told = now
+        onSounding?(now)
     }
 }

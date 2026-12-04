@@ -52,12 +52,16 @@ final class MusicAudioEngine {
     }
 
     /// Kopplar bort en lyssnare. Var den den sista stängs mikrofonen.
-    func detach(_ token: UUID) {
+    ///
+    /// `releaseSession` säger om ljudsessionen ska stängas av på vägen.
+    /// Den lämnas i fred när något annat i appen ska låta: en avstängd
+    /// session tystar det som hörs just då.
+    func detach(_ token: UUID, releaseSession: Bool = true) {
         lock.lock()
         sinks[token] = nil
         let isEmpty = sinks.isEmpty
         lock.unlock()
-        if isEmpty { stopEngine() }
+        if isEmpty { stopEngine(releaseSession: releaseSession) }
     }
 
     // MARK: - Motorn
@@ -95,7 +99,7 @@ final class MusicAudioEngine {
         }
     }
 
-    private func stopEngine() {
+    private func stopEngine(releaseSession: Bool = true) {
         engine.stop()
         if tapped {
             engine.inputNode.removeTap(onBus: 0)
@@ -104,7 +108,10 @@ final class MusicAudioEngine {
         lock.lock()
         tapFormat = nil
         lock.unlock()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if releaseSession {
+            try? AVAudioSession.sharedInstance()
+                .setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
 
