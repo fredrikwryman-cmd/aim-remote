@@ -165,12 +165,12 @@ struct SongBubble: View {
     static func text(_ song: RecognizedSong) -> Text {
         let plain = Font.custom("Archivo-Bold", size: 17)
         let strong = Font.custom("Archivo-ExtraBold", size: 17)
-        return Text("Psst!").font(strong).foregroundColor(highlight)
-            + Text(" Låten heter ").font(plain).foregroundColor(textColor)
-            + Text(song.title).font(strong).foregroundColor(highlight)
-            + Text(" av ").font(plain).foregroundColor(textColor)
-            + Text(song.artist).font(strong).foregroundColor(highlight)
-            + Text(".....").font(plain).foregroundColor(textColor)
+        return Text("Psst!").font(strong).foregroundColor(TRBubble.highlight)
+            + Text(" Låten heter ").font(plain).foregroundColor(TRBubble.textColor)
+            + Text(song.title).font(strong).foregroundColor(TRBubble.highlight)
+            + Text(" av ").font(plain).foregroundColor(TRBubble.textColor)
+            + Text(song.artist).font(strong).foregroundColor(TRBubble.highlight)
+            + Text(".....").font(plain).foregroundColor(TRBubble.textColor)
     }
 
     static func spoken(_ song: RecognizedSong) -> String {
