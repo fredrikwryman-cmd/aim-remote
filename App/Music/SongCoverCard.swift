@@ -66,6 +66,8 @@ struct SongCoverCard: View {
 
     @State private var stage: Stage = .hidden
     @State private var clock: Task<Void, Never>?
+    /// Turordningen mellan titeln och artisten, när båda är för långa.
+    @StateObject private var turn = TRRollTurn()
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -133,12 +135,16 @@ struct SongCoverCard: View {
     /// En rad var; får raden inte plats rullar den.
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
-            TRCoverLine(text: song.title,
-                        font: .custom("Archivo-ExtraBold", size: 19),
-                        color: .white)
-            TRCoverLine(text: song.artist,
-                        font: .custom("Archivo-SemiBold", size: 16),
-                        color: .white.opacity(0.85))
+            TRRollingLine(index: 0, turn: turn) {
+                Text(song.title)
+                    .font(.custom("Archivo-ExtraBold", size: 19))
+                    .foregroundColor(.white)
+            }
+            TRRollingLine(index: 1, turn: turn) {
+                Text(song.artist)
+                    .font(.custom("Archivo-SemiBold", size: 16))
+                    .foregroundColor(.white.opacity(0.85))
+            }
         }
         // Luften läggs innan bredden sätts, så att texten får omslagets
         // bredd minus luften på båda sidor att rulla och klippa inom.
@@ -228,121 +234,6 @@ struct SongCoverCard: View {
             try? await Task.sleep(nanoseconds: UInt64(TRCover.fadeOut * 1_000_000_000))
             guard !Task.isCancelled else { return }
             onDone()
-        }
-    }
-}
-
-/// En rad text inne i omslaget. Får den plats står den still. Får den inte
-/// plats rullar den sakta i sidled: en stunds paus, rulla till slutet, börja
-/// om, så att hela raden hinner läsas medan kortet ligger kvar. Med Minska
-/// rörelse rullar ingenting, och raden klipps med … i stället.
-@MainActor
-private struct TRCoverLine: View {
-    var text: String
-    var font: Font
-    var color: Color
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// Hela radens bredd, uppmätt utan att den visas.
-    @State private var full: CGFloat = 0
-    /// Bredden raden har att visas inom.
-    @State private var slot: CGFloat = 0
-    @State private var shift: CGFloat = 0
-    @State private var clock: Task<Void, Never>?
-
-    /// Pausen innan rullningen börjar, och efter att den nått slutet.
-    private static let pause: Double = 1
-    private static let endPause: Double = 0.8
-    /// Hur fort raden rullar, i punkter per sekund, och hur länge den som
-    /// mest får rulla. Taket håller rullningen inom kortets tio sekunder.
-    private static let speed: Double = 30
-    private static let longest: Double = 5
-
-    private var distance: CGFloat { max(0, full - slot) }
-
-    /// Rullar bara när raden faktiskt inte får plats, och aldrig med Minska
-    /// rörelse påslaget.
-    private var rolls: Bool {
-        !reduceMotion && slot > 0 && distance > 1
-    }
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            // Mäter radens hela bredd. Ritas inte.
-            line
-                .fixedSize(horizontal: true, vertical: false)
-                .hidden()
-                .background {
-                    GeometryReader { proxy in
-                        Color.clear
-                            .onAppear { full = proxy.size.width }
-                            .onChange(of: proxy.size.width) { full = $0 }
-                    }
-                }
-            if rolls {
-                line
-                    .fixedSize(horizontal: true, vertical: false)
-                    .offset(x: shift)
-            } else {
-                line.truncationMode(.tail)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
-        // Toningen läggs på den klippta rutan, så att den ligger vid
-        // innerkanten och inte någonstans i den rullande texten.
-        .mask { edge }
-        .background {
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { slot = proxy.size.width }
-                    .onChange(of: proxy.size.width) { slot = $0 }
-            }
-        }
-        .onAppear { roll() }
-        .onChange(of: rolls) { _ in roll() }
-        .onChange(of: distance) { _ in roll() }
-        .onDisappear { clock?.cancel() }
-    }
-
-    private var line: some View {
-        Text(text)
-            .font(font)
-            .foregroundColor(color)
-            .lineLimit(1)
-    }
-
-    /// Rullar raden tonas den mjukt ut mot innerkanten i stället för att
-    /// kapas tvärt. Rullar den inte står … där, och då tonas ingenting bort.
-    private var edge: LinearGradient {
-        let stops: [Gradient.Stop] = rolls
-            ? [.init(color: .black, location: 0),
-               .init(color: .black, location: 0.88),
-               .init(color: .clear, location: 1)]
-            : [.init(color: .black, location: 0),
-               .init(color: .black, location: 1)]
-        return LinearGradient(stops: stops,
-                              startPoint: .leading,
-                              endPoint: .trailing)
-    }
-
-    private func roll() {
-        clock?.cancel()
-        shift = 0
-        guard rolls else { return }
-        let travel = min(Self.longest, max(0.8, Double(distance) / Self.speed))
-        let far = distance
-        clock = Task { @MainActor in
-            while !Task.isCancelled {
-                shift = 0
-                try? await Task.sleep(nanoseconds: UInt64(Self.pause * 1_000_000_000))
-                guard !Task.isCancelled else { return }
-                withAnimation(.linear(duration: travel)) { shift = -far }
-                let wait = travel + Self.endPause
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                guard !Task.isCancelled else { return }
-            }
         }
     }
 }

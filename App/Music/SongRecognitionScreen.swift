@@ -60,6 +60,9 @@ struct SongRecognitionScreen: View {
     }
 
     @State private var page: Page = .main
+    /// Turordningen mellan titeln och artisten under ringen, när båda är
+    /// för långa för en rad.
+    @StateObject private var rollTurn = TRRollTurn()
     /// Låten som just lades i spellistan. Sätter läge 04.
     @State private var saved: RecognizedSong?
 
@@ -280,11 +283,9 @@ struct SongRecognitionScreen: View {
             VStack(spacing: 0) {
                 status(colors.accent, "Låt hittad", animated: false)
                 SongRecognitionRing(mode: .hit, cover: true) { cover(song) }
-                // En rad var, klippt med … i slutet.
-                title(song.title)
-                    .lineLimit(1)
-                subtitle(song.artist)
-                    .lineLimit(1)
+                // En rad var: får den inte plats rullar den, titeln först.
+                rollingTitle(song.title)
+                rollingSubtitle(song.artist)
                 VStack(spacing: 10) {
                     SongButton(action: { open(song.appleMusicURL) }) {
                         TRSongIcon.notes(colors.buttonInk)
@@ -600,11 +601,9 @@ struct SongRecognitionScreen: View {
                 }
             }
             // Låten som spelas, annars första låten i listan. Samma stil
-            // som titeln och artisten på Låt hittad, och en rad var.
-            title(shown.title)
-                .lineLimit(1)
-            subtitle(shown.artist)
-                .lineLimit(1)
+            // och samma rullning som titeln och artisten på Låt hittad.
+            rollingTitle(shown.title)
+            rollingSubtitle(shown.artist)
             SongButton(action: playAll) {
                 TRSongIcon.play(colors.buttonInk)
                 Text("Spela alla")
@@ -880,6 +879,31 @@ struct SongRecognitionScreen: View {
             .frame(maxWidth: .infinity)
             .padding(.top, top)
             .padding(.bottom, 2)
+    }
+
+    /// Låtens titel under ringen: samma stil som `title`, men på en rad som
+    /// rullar när den inte får plats. Index 0, alltså den som rullar först.
+    private func rollingTitle(_ text: String) -> some View {
+        TRRollingLine(index: 0, turn: rollTurn, alignment: .center) {
+            Text(text)
+                .font(TRSongFont.bold(26))
+                // Facits `.t1 { letter-spacing: -.01em }`.
+                .tracking(-0.26)
+                .foregroundStyle(TRSongColors.of(scheme).ink)
+        }
+        .padding(.top, 14)
+        .padding(.bottom, 2)
+    }
+
+    /// Artisten under titeln: samma stil som `subtitle`, på en rullande rad.
+    /// Index 1, alltså den som rullar efter titeln.
+    private func rollingSubtitle(_ text: String) -> some View {
+        TRRollingLine(index: 1, turn: rollTurn, alignment: .center) {
+            Text(text)
+                .font(TRSongFont.regular(16))
+                .foregroundStyle(TRSongColors.of(scheme).muted)
+        }
+        .padding(.bottom, 18)
     }
 
     private func subtitle(_ text: String) -> some View {
