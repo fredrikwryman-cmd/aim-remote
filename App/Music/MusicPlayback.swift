@@ -110,13 +110,15 @@ final class MusicPlayback: ObservableObject {
     // MARK: - Starten
 
     private func start(_ all: [Track], at position: Int, track: Track) async {
+        // Appens eget läge sätts först, så att en läsning av spelaren mitt i
+        // starten hittar rätt låt i den nya kön.
+        queue = all
+        index = position
+        currentID = track.id.rawValue
+        paused = false
         do {
             player.queue = ApplicationMusicPlayer.Queue(for: all, startingAt: track)
             try await player.play()
-            queue = all
-            index = position
-            currentID = track.id.rawValue
-            paused = false
             watchPlayer()
         } catch {
             // Vanligaste skälet är att abonnemanget inte får spela
