@@ -521,10 +521,14 @@ struct SongRecognitionScreen: View {
                 }
             }
             if let song {
+                // En rad var, klippt med … i slutet.
                 title(song.title)
+                    .lineLimit(1)
                 Text(song.artist)
                     .font(TRSongFont.regular(16))
                     .foregroundStyle(colors.muted)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 8)
             }
@@ -649,6 +653,7 @@ struct SongRecognitionScreen: View {
                 TRSongIcon.listNote(colors.accent)
             }
             title(MusicPlaylistService.playlistName, size: 30)
+                .lineLimit(1)
             // Facit: `<p class="msg" style="margin:6px 0 4px">`.
             Text("Inga sparade låtar än.")
                 .font(TRSongFont.medium(18))
