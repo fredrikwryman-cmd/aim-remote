@@ -213,11 +213,17 @@ struct RemoteRoot: View {
 
     /// Knappens mitt, uttryckt som en punkt i skärmens ruta.
     /// Ett tryck på AI-knappen startar låtigenkänningen, och ett tryck
-    /// medan den lyssnar avbryter. Haptiken är samma lätta tick som de
-    /// andra knapparna i fjärren ger.
+    /// medan den lyssnar avbryter. Är Lyssningsläge på slår trycket av
+    /// läget, precis som reglaget i Låtigenkänning gör. Haptiken är samma
+    /// lätta tick som de andra knapparna i fjärren ger.
     private func tapAI() {
         TRHaptics.play(.key)
-        if music.recognizer.isRunning {
+        if music.listening.isOn {
+            // Läget äger lyssningen, så det slås av först. En igenkänning
+            // som läget hunnit starta avbryts på vägen.
+            music.listening.turnOff()
+            if music.recognizer.isRunning { music.recognizer.cancel() }
+        } else if music.recognizer.isRunning {
             music.recognizer.cancel()
         } else {
             music.recognizer.start()

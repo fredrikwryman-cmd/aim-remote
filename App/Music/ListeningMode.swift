@@ -56,7 +56,14 @@ struct ListeningGate {
 
 /// Analysatorn lever bredvid huvudtråden, eftersom ljudet kommer dit. Lådan
 /// håller den och räknar bildrutor bakom ett lås, så att inget delas ohindrat.
+///
+/// Själva analysen läggs på en egen seriell kö och aldrig på ljudtråden.
+/// Apple kräver att `SNAudioStreamAnalyzer` matas från en seriell kö, och
+/// klassificeraren är en modellkörning: körs den inne i tappen hinner
+/// ljudtråden inte lämna bufferten i tid, och strömmen klassificeraren ser
+/// blir hackig. Apples egen exempelkod lägger därför analysen på en egen kö.
 private final class StreamAnalyzerBox {
+    private let queue = DispatchQueue(label: "se.aim.remote.listening.analysis")
     private let lock = NSLock()
     private var analyzer: SNAudioStreamAnalyzer?
     private var position: AVAudioFramePosition = 0
@@ -70,9 +77,12 @@ private final class StreamAnalyzerBox {
 
     func clear() {
         lock.lock()
-        analyzer?.completeAnalysis()
+        let leaving = analyzer
         analyzer = nil
         lock.unlock()
+        // Avslutningen läggs sist i kön, så att den inte krockar med ljud
+        // som redan är på väg in i analysen.
+        queue.async { leaving?.completeAnalysis() }
     }
 
     func analyze(_ buffer: AVAudioPCMBuffer) {
@@ -81,7 +91,29 @@ private final class StreamAnalyzerBox {
         let at = position
         position += AVAudioFramePosition(buffer.frameLength)
         lock.unlock()
-        current?.analyze(buffer, atAudioFramePosition: at)
+        guard let current, let clone = Self.copied(buffer) else { return }
+        queue.async { current.analyze(clone, atAudioFramePosition: at) }
+    }
+
+    /// En egen kopia av ljudet. Tappens buffert gäller bara inne i anropet
+    /// och återanvänds sedan, så den kan inte lämnas vidare till en annan kö.
+    private static func copied(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard buffer.frameLength > 0,
+              let clone = AVAudioPCMBuffer(pcmFormat: buffer.format,
+                                           frameCapacity: buffer.frameLength)
+        else { return nil }
+        clone.frameLength = buffer.frameLength
+        let source = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+        let target = UnsafeMutableAudioBufferListPointer(clone.mutableAudioBufferList)
+        guard source.count == target.count else { return nil }
+        for index in 0..<target.count {
+            guard let read = source[index].mData, let write = target[index].mData
+            else { return nil }
+            let bytes = min(Int(source[index].mDataByteSize),
+                            Int(target[index].mDataByteSize))
+            memcpy(write, read, bytes)
+        }
+        return clone
     }
 }
 
@@ -200,6 +232,10 @@ final class ListeningMode: NSObject, ObservableObject {
             }
             guard let format = MusicAudioEngine.shared.format else {
                 stopAnalysis()
+                // Utan format lyssnar ingenting. Läget slås av, annars står
+                // reglaget kvar på och säger att appen lyssnar fast den inte
+                // gör det.
+                isOn = false
                 message = "Mikrofonen kunde inte förberedas."
                 return
             }

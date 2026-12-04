@@ -68,7 +68,15 @@ final class MusicAudioEngine {
 
     private func startEngine() throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .measurement)
+        // Vanligt inspelningsläge, inte .measurement. Lyssningsläget och
+        // ShazamKit ska känna igen musik som spelas i rummet, och
+        // .measurement stänger av telefonens egen ljudbehandling på
+        // ingången, bland annat den automatiska nivåjusteringen. Musik på
+        // några meters avstånd blir då så svag att klassificeraren inte
+        // känner igen den som musik. Röstknappen till TV:n använder
+        // AudioCapture och är orörd: där är .measurement rätt, eftersom
+        // man talar nära mikrofonen.
+        try session.setCategory(.record, mode: .default)
         try session.setActive(true)
 
         let input = engine.inputNode
