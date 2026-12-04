@@ -25,7 +25,7 @@ struct AIButtonAnchorKey: PreferenceKey {
 
 /// Facits mått, färger och tider. Ligger utanför vyn, så att den som
 /// placerar kortet kan läsa dem.
-enum TRCard {
+enum TRCover {
     /// Facit: `.card { width:168px }` och `.card .big { width:168px;
     /// height:168px }`.
     static let side: CGFloat = 168
@@ -86,7 +86,7 @@ struct SongCoverCard: View {
     /// `transform-origin: 150px -10px` till en UnitPoint, eftersom höjden
     /// beror på hur många rader titeln och artisten tar. Börjar på facits
     /// egen höjd och mäts om när kortet ritats.
-    @State private var height: CGFloat = TRCard.nominalHeight
+    @State private var height: CGFloat = TRCover.nominalHeight
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -94,8 +94,8 @@ struct SongCoverCard: View {
     /// Kortet växer ur facits punkt (150, −10): strax ovanför omslagets
     /// högra del, där vågorna ligger.
     private var growAnchor: UnitPoint {
-        UnitPoint(x: TRCard.originX / TRCard.side,
-                  y: TRCard.originY / max(height, 1))
+        UnitPoint(x: TRCover.originX / TRCover.side,
+                  y: TRCover.originY / max(height, 1))
     }
 
     private var scale: CGFloat {
@@ -114,7 +114,7 @@ struct SongCoverCard: View {
         guard !reduceMotion else { return nil }
         switch stage {
         case .shown: return .timingCurve(0.2, 1.45, 0.35, 1, duration: 0.55)
-        case .hidden, .leaving: return .easeIn(duration: TRCard.fadeOut)
+        case .hidden, .leaving: return .easeIn(duration: TRCover.fadeOut)
         }
     }
 
@@ -123,7 +123,7 @@ struct SongCoverCard: View {
         guard !reduceMotion else { return .easeInOut(duration: 0.2) }
         switch stage {
         case .shown: return .easeOut(duration: 0.25)
-        case .hidden, .leaving: return .easeIn(duration: TRCard.fadeOut)
+        case .hidden, .leaving: return .easeIn(duration: TRCover.fadeOut)
         }
     }
 
@@ -168,19 +168,19 @@ struct SongCoverCard: View {
             cover
             Text(song.title)
                 .font(.custom("Archivo-ExtraBold", size: 19))
-                .foregroundColor(TRCard.title(scheme))
+                .foregroundColor(TRCover.title(scheme))
                 // .card b { text-shadow: 0 2px 8px rgba(0,0,0,.6) }, borta i
                 // ljust tema. CSS-oskärpa är ungefär dubbla SwiftUIs radie.
                 .shadow(color: textShadow(0.6), radius: 4, y: 2)
-                .padding(.top, TRCard.titleGap)
+                .padding(.top, TRCover.titleGap)
             Text(song.artist)
                 .font(.custom("Archivo-SemiBold", size: 16))
-                .foregroundColor(TRCard.artist(scheme))
+                .foregroundColor(TRCover.artist(scheme))
                 // .card span { text-shadow: 0 2px 8px rgba(0,0,0,.5) }
                 .shadow(color: textShadow(0.5), radius: 4, y: 2)
         }
         .multilineTextAlignment(.center)
-        .frame(width: TRCard.side)
+        .frame(width: TRCover.side)
     }
 
     /// Facits textskuggor finns bara i mörkt tema:
@@ -193,7 +193,7 @@ struct SongCoverCard: View {
     /// tunna ljusa kanten. Saknas omslag visas samma staplar som
     /// Låtigenkänning visar i ringen.
     private var cover: some View {
-        let shape = RoundedRectangle(cornerRadius: TRCard.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: TRCover.radius, style: .continuous)
         let colors = TRSongColors.of(scheme)
         return ZStack {
             if let url = song.artworkURL {
@@ -206,7 +206,7 @@ struct SongCoverCard: View {
                 TRSongBars(height: 56, color: colors.accent)
             }
         }
-        .frame(width: TRCard.side, height: TRCard.side)
+        .frame(width: TRCover.side, height: TRCover.side)
         .clipShape(shape)
         // box-shadow: 0 26px 30px rgba(0,0,0,.6), 0 8px 10px rgba(0,0,0,.4).
         // Skuggorna faller från omslaget, så de läggs bara när det finns ett.
@@ -216,7 +216,7 @@ struct SongCoverCard: View {
                 radius: 5, y: 8)
         // inset 0 0 0 1.5px rgba(255,255,255,.18)
         .overlay {
-            shape.strokeBorder(.white.opacity(0.18), lineWidth: TRCard.edgeWidth)
+            shape.strokeBorder(.white.opacity(0.18), lineWidth: TRCover.edgeWidth)
         }
     }
 
@@ -233,10 +233,10 @@ struct SongCoverCard: View {
         UIAccessibility.post(notification: .announcement, argument: Self.spoken(song))
         clock?.cancel()
         clock = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(TRCard.seconds * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(TRCover.seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
             stage = .leaving
-            try? await Task.sleep(nanoseconds: UInt64(TRCard.fadeOut * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(TRCover.fadeOut * 1_000_000_000))
             guard !Task.isCancelled else { return }
             onDone()
         }
@@ -256,7 +256,7 @@ struct SongCoverCard: View {
         clock?.cancel()
         stage = .leaving
         clock = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(TRCard.fadeOut * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(TRCover.fadeOut * 1_000_000_000))
             guard !Task.isCancelled else { return }
             onDone()
         }

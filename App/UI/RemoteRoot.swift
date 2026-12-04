@@ -239,8 +239,8 @@ struct RemoteRoot: View {
     /// Kortets övre vänstra hörn: högerjusterat under AI-knappen, med
     /// överkanten 14 pt under staplarnas mittlinje, som i facit.
     private static func cardSpot(for rect: CGRect) -> CGPoint {
-        CGPoint(x: rect.maxX - TRCard.side,
-                y: rect.midY + TRCard.topBelowBarsCenter)
+        CGPoint(x: rect.maxX - TRCover.side,
+                y: rect.midY + TRCover.topBelowBarsCenter)
     }
 
     private func origin(of panel: Panel,
