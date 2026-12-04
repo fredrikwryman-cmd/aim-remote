@@ -76,7 +76,13 @@ final class MusicPlaylistService: ObservableObject {
     /// Läser spellistans låtar ur biblioteket. Skapar ingen spellista: finns
     /// den inte är listan tom, och skärmen visar läge 13.
     func loadTracks() async {
-        guard access == .ready else { return }
+        guard access == .ready else {
+            // Utan behörighet eller abonnemang blir det ingen läsning,
+            // och då är läsningen över: skärmen slipper vänta på något
+            // som inte kommer.
+            tracksLoaded = true
+            return
+        }
         do {
             guard let list = try await existingPlaylist() else {
                 items = []

@@ -497,7 +497,11 @@ struct SongRecognitionScreen: View {
     /// och visas som läge 13.
     @ViewBuilder
     private var playlistPage: some View {
-        if playlist.tracks.isEmpty {
+        if !playlist.tracksLoaded {
+            // Medan spellistan läses visas ingetdera läget, så att tomma
+            // listan inte blinkar förbi innan låtarna kommit.
+            Color.clear.frame(height: 1)
+        } else if playlist.tracks.isEmpty {
             emptyPlaylistView
         } else {
             filledPlaylistView
