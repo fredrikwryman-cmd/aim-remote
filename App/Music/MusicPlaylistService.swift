@@ -1,6 +1,14 @@
 import Foundation
 import MusicKit
 
+/// En låt i spellistan, så som spellisteskärmen visar den.
+struct PlaylistTrack: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let artist: String
+    let artworkURL: URL?
+}
+
 /// Spellistan i användarens eget Apple Music-bibliotek, och förslagen ur
 /// Apple Musics katalog.
 ///
@@ -30,11 +38,20 @@ final class MusicPlaylistService: ObservableObject {
     @Published private(set) var inPlaylist: [String] = []
     /// Förslagen som väntar på ja eller nej.
     @Published private(set) var suggestions: [SongSuggestion] = []
+    /// Låtarna som ligger i spellistan nu, i spellistans egen ordning.
+    /// Spellisteskärmen visar en rad per låt här.
+    @Published private(set) var tracks: [PlaylistTrack] = []
+    /// Sant när spellistan har lästs minst en gång. Skiljer "inte läst än"
+    /// från "läst, och tom".
+    @Published private(set) var tracksLoaded = false
 
     /// Katalogens låtar bakom förslagen, så att ett godkänt förslag kan
     /// läggas till utan en ny sökning.
     private var catalog: [String: Song] = [:]
     private var playlist: Playlist?
+    /// Apple Musics egna låtobjekt bakom `tracks`, i samma ordning. De
+    /// behövs för att spela spellistan och går inte att visa.
+    private(set) var items: MusicItemCollection<Track> = []
     private let defaults = UserDefaults.standard
     private let addedKey = "tr.music.playlist.added"
 
@@ -54,6 +71,44 @@ final class MusicPlaylistService: ObservableObject {
     /// av knappen Visa spellista, tills spellisteskärmen finns.
     var playlistURL: URL? {
         playlist?.url
+    }
+
+    /// Läser spellistans låtar ur biblioteket. Skapar ingen spellista: finns
+    /// den inte är listan tom, och skärmen visar läge 13.
+    func loadTracks() async {
+        guard access == .ready else { return }
+        do {
+            guard let list = try await existingPlaylist() else {
+                items = []
+                tracks = []
+                tracksLoaded = true
+                return
+            }
+            let full = try await list.with(.tracks)
+            let found = full.tracks ?? []
+            items = found
+            tracks = found.map {
+                PlaylistTrack(id: $0.id.rawValue,
+                              title: $0.title,
+                              artist: $0.artistName,
+                              artworkURL: $0.artwork?.url(width: 160, height: 160))
+            }
+            tracksLoaded = true
+        } catch {
+            message = "Spellistan kunde inte läsas. Kontrollera att telefonen har internet."
+            tracksLoaded = true
+        }
+    }
+
+    /// Spellistan om den finns. Till skillnad från `playlistInLibrary()`
+    /// skapar den ingenting.
+    private func existingPlaylist() async throws -> Playlist? {
+        if let playlist { return playlist }
+        let request = MusicLibraryRequest<Playlist>()
+        let response = try await request.response()
+        let found = response.items.first { $0.name == Self.playlistName }
+        playlist = found
+        return found
     }
 
     // MARK: - Tillstånd

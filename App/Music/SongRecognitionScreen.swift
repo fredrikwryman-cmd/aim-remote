@@ -12,7 +12,11 @@ import UIKit
 // Lägena, med facits nummer:
 //   01 vilande · 02 lyssnar · 03 låt hittad · 04 tillagd i spellistan
 //   05 ingen träff · 06 inget nät · 07 mikrofonen nekad · 08 historik
-//   09 tillåt Apple Music · 14 Apple Music-prenumeration krävs
+//   09 tillåt Apple Music · 12 spellistan · 13 tom spellista
+//   14 Apple Music-prenumeration krävs
+//
+// Länken "Förslag på liknande låtar" i facits V.pl och skärmen 10 Förslag
+// är inte byggda: de kommer i ett senare direktiv (direktiv 50).
 //
 // Läge 11, frågan från lyssningsläget, är borta: lyssningsläget startar
 // igenkänningen själv (direktiv 48).
@@ -27,6 +31,7 @@ struct SongRecognitionScreen: View {
     @ObservedObject var listening: ListeningMode
     @ObservedObject var history: SongHistoryStore
     @ObservedObject var playlist: MusicPlaylistService
+    @ObservedObject var playback: MusicPlayback
     var onClose: () -> Void
 
     init(center: MusicCenter, onClose: @escaping () -> Void) {
@@ -35,6 +40,7 @@ struct SongRecognitionScreen: View {
         _listening = ObservedObject(wrappedValue: center.listening)
         _history = ObservedObject(wrappedValue: center.history)
         _playlist = ObservedObject(wrappedValue: center.playlist)
+        _playback = ObservedObject(wrappedValue: center.playback)
         self.onClose = onClose
     }
 
@@ -42,7 +48,7 @@ struct SongRecognitionScreen: View {
     @Environment(\.openURL) private var openURL
 
     private enum Page: Equatable {
-        case main, history, permission, noSubscription
+        case main, history, permission, noSubscription, playlist
     }
 
     private enum Mode: Equatable {
@@ -69,10 +75,18 @@ struct SongRecognitionScreen: View {
                         .padding(.top, 4)
                         .padding(.bottom, 16)
                 }
+                // Facits #mini: ligger mellan innehållet och flikraden, och
+                // bara medan spellistan visas.
+                if page == .playlist, let song = playback.current(in: playlist.tracks) {
+                    miniPlayer(song)
+                }
             }
         }
         .trLabelScaling()
-        .task { await playlist.refresh() }
+        .task {
+            await playlist.refresh()
+            await playlist.loadTracks()
+        }
     }
 
     private var mode: Mode {
@@ -133,6 +147,7 @@ struct SongRecognitionScreen: View {
         case .history: historyPage
         case .permission: permissionPage
         case .noSubscription: noSubscriptionPage
+        case .playlist: playlistPage
         }
     }
 
@@ -257,7 +272,10 @@ struct SongRecognitionScreen: View {
                 playlistPill
                 title(song.title, top: 12)
                 subtitle(song.artist)
-                SongButton(action: { open(playlist.playlistURL) }) {
+                SongButton(action: {
+                    TRHaptics.selection()
+                    page = .playlist
+                }) {
                     TRSongIcon.listPlay(colors.buttonInk)
                     Text("Visa spellista")
                 }
@@ -473,6 +491,221 @@ struct SongRecognitionScreen: View {
         }
     }
 
+    // MARK: - 12 spellistan och 13 tom spellista
+
+    /// Facits `V.pl`. Tom spellista är facits egen gren i samma funktion
+    /// och visas som läge 13.
+    @ViewBuilder
+    private var playlistPage: some View {
+        if playlist.tracks.isEmpty {
+            emptyPlaylistView
+        } else {
+            filledPlaylistView
+        }
+    }
+
+    private var filledPlaylistView: some View {
+        let colors = TRSongColors.of(scheme)
+        let tracks = playlist.tracks
+        // Facit: `const c = S.playing || S.pl[0]`. Omslaget i ringen är
+        // låten som spelas, annars första låten.
+        let shown = playback.current(in: tracks) ?? tracks[0]
+        let playing = playback.currentID != nil && !playback.paused
+        return VStack(spacing: 0) {
+            SongRecognitionRing(mode: playing ? .hit : .idle,
+                                cover: shown.artworkURL != nil) {
+                if let url = shown.artworkURL {
+                    AsyncImage(url: url) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        TRSongBars(height: 56, color: colors.accent)
+                    }
+                } else {
+                    TRSongBars(height: 56, color: colors.accent)
+                }
+            }
+            title(MusicPlaylistService.playlistName, size: 30)
+            Text("Apple Music · \(tracks.count) låtar")
+                .font(TRSongFont.regular(16))
+                .foregroundStyle(colors.muted)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 18)
+            SongButton(action: playAll) {
+                TRSongIcon.play(colors.buttonInk)
+                Text("Spela alla")
+            }
+            // Facits `.sh` med `h2 { font-size: 20px }`.
+            Text("Sparade låtar")
+                .font(TRSongFont.bold(20))
+                .foregroundStyle(colors.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 2)
+                .padding(.top, 16)
+                .padding(.bottom, 10)
+            VStack(spacing: 8) {
+                ForEach(tracks) { track in
+                    playlistRow(track)
+                }
+            }
+            // Facits `<div style="height:18px">`.
+            Spacer().frame(height: 18)
+            SongButton(kind: .secondary, action: { open(playlist.playlistURL) }) {
+                TRSongIcon.external(colors.ink)
+                Text("Öppna i Apple Music")
+            }
+        }
+    }
+
+    /// Facits tomma gren i `V.pl`: läge 13.
+    private var emptyPlaylistView: some View {
+        let colors = TRSongColors.of(scheme)
+        return VStack(spacing: 0) {
+            SongRecognitionRing(mode: .idle) {
+                TRSongIcon.listNote(colors.accent)
+            }
+            title(MusicPlaylistService.playlistName, size: 30)
+            // Facit: `<p class="msg" style="margin:6px 0 4px">`.
+            Text("Inga sparade låtar än.")
+                .font(TRSongFont.medium(18))
+                .foregroundStyle(colors.ink)
+                .multilineTextAlignment(.center)
+                .lineSpacing(18 * 0.38)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 6)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+                .frame(maxWidth: .infinity)
+            subtitle("Känn igen en låt för att börja fylla din spellista.")
+            VStack(spacing: 10) {
+                SongButton(action: {
+                    page = .main
+                    recognize()
+                }) {
+                    TRSongBars(height: 20, color: colors.buttonInk)
+                    Text("Känn igen låten")
+                }
+                SongButton(kind: .secondary, action: { open(playlist.playlistURL) }) {
+                    TRSongIcon.external(colors.ink)
+                    Text("Öppna i Apple Music")
+                }
+            }
+        }
+    }
+
+    /// Facits `.row` i spellistan. Hela raden tar trycket, enligt direktivet:
+    /// "tryck på en rad spelar den låten".
+    private func playlistRow(_ track: PlaylistTrack) -> some View {
+        let colors = TRSongColors.of(scheme)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let now = playback.currentID == track.id
+        let sounding = now && !playback.paused
+        return Button {
+            tapRow(track)
+        } label: {
+            HStack(spacing: 12) {
+                artwork(track.artworkURL, side: 52)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(track.title)
+                        .font(TRSongFont.semibold(16))
+                        .foregroundStyle(colors.ink)
+                        .lineLimit(1)
+                    Text(track.artist)
+                        .font(TRSongFont.regular(14))
+                        .foregroundStyle(colors.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                // Facit: spelande staplar på raden som spelas, annars
+                // spelikonen i PAL.ply.
+                Group {
+                    if sounding {
+                        TRSongBars(height: 22, color: colors.accent, animated: true)
+                    } else {
+                        TRSongIcon.play(colors.playerInk)
+                    }
+                }
+                .frame(width: 40, height: 40)
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
+            .background { rowSurface(shape, marked: now) }
+            .contentShape(shape)
+        }
+        .buttonStyle(SongPressStyle())
+        .accessibilityLabel(sounding ? "Pausa \(track.title)" : "Spela \(track.title)")
+    }
+
+    /// Facit: `.row` har kantlinjen `--line`, och `.row.now` byter till en
+    /// grön stapel längs vänstra kanten plus en grön kantlinje.
+    @ViewBuilder
+    private func rowSurface(_ shape: RoundedRectangle, marked: Bool) -> some View {
+        let colors = TRSongColors.of(scheme)
+        shape
+            .fill(colors.card)
+            .overlay(alignment: .leading) {
+                if marked {
+                    // `inset 3px 0 0 var(--g)`: en grön stapel längs
+                    // vänstra kanten, klippt mot radens hörn.
+                    colors.accent.frame(width: 3)
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(marked ? colors.accent.opacity(0.3) : colors.line,
+                                   lineWidth: 1)
+            }
+    }
+
+    /// Facits `.mini`: minispelaren över flikraden.
+    private func miniPlayer(_ song: PlaylistTrack) -> some View {
+        let colors = TRSongColors.of(scheme)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return HStack(spacing: 12) {
+            artwork(song.artworkURL, side: 46)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(song.title)
+                    .font(TRSongFont.semibold(16))
+                    .foregroundStyle(colors.ink)
+                    .lineLimit(1)
+                Text(song.artist)
+                    .font(TRSongFont.regular(14))
+                    .foregroundStyle(colors.muted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            SongIconButton(label: playback.paused ? "Spela" : "Pausa") {
+                TRHaptics.selection()
+                Task { await playback.togglePause() }
+            } icon: {
+                if playback.paused {
+                    TRSongIcon.play(colors.playerInk)
+                } else {
+                    TRSongIcon.pause(colors.playerInk)
+                }
+            }
+            SongIconButton(label: "Nästa") {
+                TRHaptics.selection()
+                Task { await playback.next() }
+            } icon: {
+                TRSongIcon.next(colors.playerInk)
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 12)
+        .padding(.vertical, 8)
+        .background {
+            shape
+                .fill(colors.mini)
+                .overlay { shape.strokeBorder(colors.accent.opacity(0.3), lineWidth: 1) }
+                // `0 -6px 20px rgba(0,0,0,.35)`: CSS-oskärpa är ungefär
+                // dubbla SwiftUIs radie.
+                .shadow(color: .black.opacity(0.35), radius: 10, y: -6)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
     // MARK: - 14 Apple Music-prenumeration krävs
 
     private var noSubscriptionPage: some View {
@@ -527,10 +760,12 @@ struct SongRecognitionScreen: View {
         .padding(.top, 2)
     }
 
-    private func title(_ text: String, top: CGFloat = 14) -> some View {
+    private func title(_ text: String, top: CGFloat = 14,
+                       size: CGFloat = 26) -> some View {
         Text(text)
-            .font(TRSongFont.bold(26))
-            .tracking(-0.26)
+            .font(TRSongFont.bold(size))
+            // Facits `.t1 { letter-spacing: -.01em }`.
+            .tracking(-size * 0.01)
             .foregroundStyle(TRSongColors.of(scheme).ink)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -627,12 +862,16 @@ struct SongRecognitionScreen: View {
     }
 
     private func thumb(_ song: RecognizedSong) -> some View {
+        artwork(song.artworkURL, side: 52)
+    }
+
+    private func artwork(_ url: URL?, side: CGFloat) -> some View {
         let colors = TRSongColors.of(scheme)
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return shape
             .fill(colors.glass)
             .overlay {
-                if let url = song.artworkURL {
+                if let url {
                     AsyncImage(url: url) { image in
                         image.resizable().scaledToFill()
                     } placeholder: {
@@ -643,7 +882,7 @@ struct SongRecognitionScreen: View {
                 }
             }
             .clipShape(shape)
-            .frame(width: 52, height: 52)
+            .frame(width: side, height: side)
             .accessibilityHidden(true)
     }
 
@@ -685,6 +924,35 @@ struct SongRecognitionScreen: View {
         case .notDetermined, .denied:
             // Beskedet från Apple Music står kvar på sidan.
             break
+        }
+    }
+
+    /// Facits `playall`.
+    private func playAll() {
+        TRHaptics.selection()
+        guard playbackAllowed() else { return }
+        Task { await playback.playAll(playlist.items) }
+    }
+
+    /// Facits `play` på en rad: spelar låten, eller pausar den som spelas.
+    private func tapRow(_ track: PlaylistTrack) {
+        TRHaptics.selection()
+        guard playbackAllowed() else { return }
+        Task { await playback.tap(track.id, in: playlist.items) }
+    }
+
+    /// Samma kontroll som `add(_:)` gör: saknas prenumeration visas läge 14,
+    /// saknas tillstånd läge 09.
+    private func playbackAllowed() -> Bool {
+        switch playlist.access {
+        case .noSubscription:
+            page = .noSubscription
+            return false
+        case .notDetermined, .denied:
+            page = .permission
+            return false
+        case .ready:
+            return true
         }
     }
 

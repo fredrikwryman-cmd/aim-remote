@@ -48,6 +48,7 @@ final class MusicCenter: ObservableObject {
     let listening = ListeningMode()
     let history = SongHistoryStore()
     let playlist = MusicPlaylistService()
+    let playback = MusicPlayback()
 
     init() {
         recognizer.onStart = { [weak self] in
