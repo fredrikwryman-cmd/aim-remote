@@ -202,9 +202,17 @@ struct RemoteRoot: View {
         .onReceive(music.notifier.$tapped) { identity in
             guard let identity else { return }
             close()
-            // Skärmen öppnas FÖRE låten läggs fram, så att träffen inte
-            // också blir ett omslagskort: `result(_:)` hoppar över kortet
-            // när Låtigenkänning står uppe.
+            // Kortet för samma träff tas bort först. Kortlagret ligger
+            // sist och ritas alltså OVANPÅ Låtigenkänning, och det tar alla
+            // tryck så länge det finns ett kort, så ett kort som låg kvar
+            // hade täckt skärmen notisen skulle öppna. Ingen uttoning här:
+            // trycket byter yta, och kortet ska inte flyga iväg i hörnet
+            // medan skärmen växer fram.
+            found = nil
+            dismissCard = false
+            // Skärmen öppnas FÖRE låten läggs fram, så att en träff som
+            // kommer precis nu inte också blir ett kort: `result(_:)`
+            // hoppar över kortet när Låtigenkänning står uppe.
             musicOpen = true
             music.openTappedNotification(identity)
         }
