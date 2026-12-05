@@ -240,7 +240,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(connection.waitForExistence(timeout: 15),
                       "hittade inte raden TV och anslutning")
         connection.tap()
-        XCTAssertTrue(app.staticTexts["TV och anslutning"].waitForExistence(timeout: 10),
+        XCTAssertTrue(panelTitle(app, "TV och anslutning").waitForExistence(timeout: 10),
                       "panelen TV och anslutning öppnades inte")
         let choose = first(app, beginningWith: "Välj TV")
         XCTAssertTrue(choose.waitForExistence(timeout: 10),
@@ -341,7 +341,7 @@ final class BehaviourTests: XCTestCase {
     func testChooseTVShowsTheEmptyStateWhenNothingIsFound() {
         let app = launch()
         openChooseTV(app)
-        XCTAssertTrue(app.staticTexts["Välj TV"].waitForExistence(timeout: 10))
+        XCTAssertTrue(panelTitle(app, "Välj TV").waitForExistence(timeout: 10))
 
         let explanation = app.staticTexts[
             "Ingen TV hittades. Kontrollera att TV:n är på och på samma wifi."]
@@ -363,7 +363,7 @@ final class BehaviourTests: XCTestCase {
         XCTAssertTrue(connection.waitForExistence(timeout: 15),
                       "hittade inte raden TV och anslutning")
         connection.tap()
-        XCTAssertTrue(app.staticTexts["TV och anslutning"].waitForExistence(timeout: 10),
+        XCTAssertTrue(panelTitle(app, "TV och anslutning").waitForExistence(timeout: 10),
                       "panelen TV och anslutning öppnades inte")
         let choose = app.buttons
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Välj TV"))
