@@ -100,28 +100,6 @@ final class MusicPlayback: ObservableObject {
         }
     }
 
-    /// Nästa låt i kön. Efter sista låten börjar spellistan om från första
-    /// låten.
-    func next() async {
-        guard !queue.isEmpty else { return }
-        let at = index ?? 0
-        guard at + 1 < queue.count else {
-            await start(queue, at: 0, track: queue[0])
-            return
-        }
-        let step = at + 1
-        do {
-            try await player.skipToNextEntry()
-            index = step
-            playing = Self.describe(queue[step])
-            currentID = queue[step].id.rawValue
-            paused = false
-        } catch {
-            // Kön kom i otakt: starta om på låten vi vill till.
-            await start(queue, at: step, track: queue[step])
-        }
-    }
-
     /// Spelaren tystas och ingen rad är markerad.
     func stop() {
         player.stop()

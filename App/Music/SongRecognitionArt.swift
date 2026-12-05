@@ -47,10 +47,7 @@ struct TRSongColors {
     var iconMuted: Color
     /// Ytan bakom frågetecknet i ikonen för ingen träff (PAL.coreS).
     var coreShadow: Color
-    /// Facits --mini: minispelarens yta.
-    var mini: Color
-    /// Facits PAL.ply: paus-, spela- och nästa-ikonen i minispelaren och i
-    /// spellistans rader.
+    /// Facits PAL.ply: spela-ikonen i spellistans rader.
     var playerInk: Color
 
     static func of(_ scheme: ColorScheme) -> TRSongColors {
@@ -79,7 +76,6 @@ struct TRSongColors {
             checkInk: Color(hex: 0x062B14),
             iconMuted: Color(hex: 0x9FC0AE),
             coreShadow: Color(hex: 0x0B1712),
-            mini: Color(hex: 0x14221E, opacity: 0.95),
             playerInk: Color(hex: 0xFFFFFF))
     }()
 
@@ -105,7 +101,6 @@ struct TRSongColors {
             checkInk: Color(hex: 0xFFFFFF),
             iconMuted: Color(hex: 0x646C75),
             coreShadow: Color(hex: 0xEEF1F6),
-            mini: Color(hex: 0xFFFFFF, opacity: 0.96),
             playerInk: Color(hex: 0x111417))
     }()
 }
@@ -335,28 +330,6 @@ enum TRSongIcon {
             context.stroke(path, with: .color(color),
                            style: StrokeStyle(lineWidth: 2, lineCap: .round,
                                               lineJoin: .round))
-        }
-    }
-
-    /// Facits `pause`: två stolpar med hörnradie 1,5.
-    static func pause(_ color: Color, side: CGFloat = 24) -> TRSongGlyph {
-        glyph(24, 24, side) { context in
-            for x in [CGFloat(5), CGFloat(14)] {
-                let bar = CGRect(x: x, y: 4, width: 5, height: 16)
-                context.fill(Path(roundedRect: bar, cornerRadius: 1.5),
-                             with: .color(color))
-            }
-        }
-    }
-
-    /// Facits `next`: en triangel och en stolpe med hörnradie 1.
-    static func next(_ color: Color, side: CGFloat = 24) -> TRSongGlyph {
-        glyph(24, 24, side) { context in
-            context.trFill([CGPoint(x: 4, y: 5), CGPoint(x: 15, y: 12),
-                            CGPoint(x: 4, y: 19)], color)
-            let bar = CGRect(x: 16, y: 5, width: 3, height: 14)
-            context.fill(Path(roundedRect: bar, cornerRadius: 1),
-                         with: .color(color))
         }
     }
 

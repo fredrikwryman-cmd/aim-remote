@@ -240,18 +240,9 @@ final class PreviewPlayback: ObservableObject {
         }
     }
 
-    /// Nästa låt. Efter sista låten börjar spellistan om från början, som
-    /// uppspelningen i Apple Music.
-    func next() async {
-        guard !queue.isEmpty else { return }
-        let at = index ?? 0
-        let step = at + 1 < queue.count ? at + 1 : 0
-        await start(queue, at: step)
-    }
-
     /// Förhandsvisningen tog slut av sig själv: nästa låt, och efter den
-    /// sista stannar spelaren. Knappen Nästa varvar om, men en lista som
-    /// spelar klart ska inte börja om i all oändlighet.
+    /// sista stannar spelaren. En lista som spelar klart ska inte börja om
+    /// i all oändlighet.
     private func advanceAtEnd() async {
         let at = index ?? 0
         guard at + 1 < queue.count else {

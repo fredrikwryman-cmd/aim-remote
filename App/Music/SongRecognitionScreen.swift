@@ -109,11 +109,6 @@ struct SongRecognitionScreen: View {
                         .padding(.top, 4)
                         .padding(.bottom, 16)
                 }
-                // Facits #mini: ligger mellan innehållet och flikraden, och
-                // bara medan spellistan visas.
-                if page == .playlist, let song = nowCurrent(shownTracks) {
-                    miniPlayer(song)
-                }
             }
         }
         .trLabelScaling()
@@ -771,55 +766,6 @@ struct SongRecognitionScreen: View {
             }
     }
 
-    /// Facits `.mini`: minispelaren över flikraden.
-    private func miniPlayer(_ song: PlaylistTrack) -> some View {
-        let colors = TRSongColors.of(scheme)
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return HStack(spacing: 12) {
-            artwork(song.artworkURL, side: 46)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(song.title)
-                    .font(TRSongFont.semibold(16))
-                    .foregroundStyle(colors.ink)
-                    .lineLimit(1)
-                Text(song.artist)
-                    .font(TRSongFont.regular(14))
-                    .foregroundStyle(colors.muted)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            SongIconButton(label: nowPaused ? "Spela" : "Pausa") {
-                TRHaptics.selection()
-                togglePlay()
-            } icon: {
-                if nowPaused {
-                    TRSongIcon.play(colors.playerInk)
-                } else {
-                    TRSongIcon.pause(colors.playerInk)
-                }
-            }
-            SongIconButton(label: "Nästa") {
-                TRHaptics.selection()
-                playNext()
-            } icon: {
-                TRSongIcon.next(colors.playerInk)
-            }
-        }
-        .padding(.leading, 8)
-        .padding(.trailing, 12)
-        .padding(.vertical, 8)
-        .background {
-            shape
-                .fill(colors.mini)
-                .overlay { shape.strokeBorder(colors.accent.opacity(0.3), lineWidth: 1) }
-                // `0 -6px 20px rgba(0,0,0,.35)`: CSS-oskärpa är ungefär
-                // dubbla SwiftUIs radie.
-                .shadow(color: .black.opacity(0.35), radius: 10, y: -6)
-        }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
-    }
-
     // MARK: - 14 Apple Music-prenumeration krävs
 
     private var noSubscriptionPage: some View {
@@ -1083,24 +1029,6 @@ struct SongRecognitionScreen: View {
         }
         guard playbackAllowed() else { return }
         Task { await playback.tap(track.id, in: playlist.items) }
-    }
-
-    /// Minispelarens paus och spela.
-    private func togglePlay() {
-        if ownList {
-            Task { await preview.togglePause() }
-            return
-        }
-        Task { await playback.togglePause() }
-    }
-
-    /// Minispelarens nästa.
-    private func playNext() {
-        if ownList {
-            Task { await preview.next() }
-            return
-        }
-        Task { await playback.next() }
     }
 
     /// Kontrollen för uppspelningen i Apple Music. Används bara när den
