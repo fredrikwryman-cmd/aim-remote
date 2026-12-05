@@ -67,7 +67,7 @@ final class DesignShotTests: XCTestCase {
         XCTAssertTrue(waitUntilHittable(connection),
                       "raden TV och anslutning gick inte att trycka pa")
         connection.tap()
-        XCTAssertTrue(app.staticTexts["TV och anslutning"].waitForExistence(timeout: 15),
+        XCTAssertTrue(panelTitle(app, "TV och anslutning").waitForExistence(timeout: 15),
                       "panelen TV och anslutning oppnades inte")
         shoot(app, "P07_tv-och-anslutning_\(theme)")
 
@@ -86,7 +86,7 @@ final class DesignShotTests: XCTestCase {
         XCTAssertTrue(opener.waitForExistence(timeout: 15), "hittade inte knappen till \(title)")
         XCTAssertTrue(waitUntilHittable(opener), "knappen till \(title) gick inte att trycka pa")
         opener.tap()
-        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 15),
+        XCTAssertTrue(panelTitle(app, title).waitForExistence(timeout: 15),
                       "panelen \(title) öppnades inte")
         if let settleOn {
             XCTAssertTrue(app.staticTexts[settleOn].waitForExistence(timeout: 30),

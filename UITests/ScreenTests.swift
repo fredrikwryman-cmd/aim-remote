@@ -130,7 +130,7 @@ final class ScreenTests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.buttons["Öppna tangentbord"].waitForExistence(timeout: 60))
         app.buttons["Öppna tangentbord"].tap()
-        let title = app.staticTexts["Tangentbord"]
+        let title = panelTitle(app, "Tangentbord")
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Radera ett tecken"].exists)
         XCTAssertTrue(app.buttons["Enter eller sök"].exists)
@@ -186,7 +186,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 15), "raden Utseende hittades inte")
         row.tap()
 
-        XCTAssertTrue(app.staticTexts["Utseende"].waitForExistence(timeout: 10))
+        XCTAssertTrue(panelTitle(app, "Utseende").waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Mörkt"].exists)
         XCTAssertTrue(app.buttons["Ljust"].exists)
         XCTAssertTrue(app.buttons["Följ telefonen"].exists)
@@ -313,7 +313,7 @@ final class BehaviourTests: XCTestCase {
             .firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.tap()
-        XCTAssertTrue(app.staticTexts["TV och anslutning"].waitForExistence(timeout: 10))
+        XCTAssertTrue(panelTitle(app, "TV och anslutning").waitForExistence(timeout: 10))
 
         let forget = app.buttons
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Glöm "))
@@ -333,7 +333,7 @@ final class BehaviourTests: XCTestCase {
                       "bekraftelsearket saknade konsekvensen i klartext")
         XCTAssertTrue(app.buttons["Avbryt"].exists, "arket saknade Avbryt")
         app.buttons["Avbryt"].tap()
-        XCTAssertTrue(app.staticTexts["TV och anslutning"].waitForExistence(timeout: 10))
+        XCTAssertTrue(panelTitle(app, "TV och anslutning").waitForExistence(timeout: 10))
     }
 
     // Punkt 11 och 12: skelett medan sokningen pagar, sedan tomt lage med
