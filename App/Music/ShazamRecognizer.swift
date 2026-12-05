@@ -80,9 +80,8 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         message = nil
         failure = nil
         pending = nil
-        // Lyssningsläget (eller något annat som lyssnar) släpper mikrofonen
-        // och ljudsessionen innan igenkänningen tar dem. Ligger den kvar får
-        // SHManagedSession inget ljud.
+        // Appens egen uppspelning pausas innan igenkänningen tar mikrofonen
+        // och ljudsessionen. Ligger den kvar får SHManagedSession inget ljud.
         onStart?()
 
         Task {
@@ -113,19 +112,6 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         phase = .idle
         message = nil
         failure = nil
-    }
-
-    /// Lägger fram en låt som Låt hittad igen, utan att känna igen något
-    /// nytt. Används när ett tryck på en notis ska öppna just den låten.
-    ///
-    /// Pågår en igenkänning rörs ingenting: den får gå klart, och dess eget
-    /// resultat är det som ska visas.
-    func show(_ found: RecognizedSong) {
-        guard phase != .listening else { return }
-        song = found
-        message = nil
-        failure = nil
-        phase = .found
     }
 
     private func beginListening() {

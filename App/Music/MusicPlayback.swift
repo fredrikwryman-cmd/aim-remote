@@ -20,13 +20,9 @@ final class MusicPlayback: ObservableObject {
 
     /// Låten som spelas, eller `nil` när inget spelas. Samma identitet som
     /// `PlaylistTrack.id`.
-    @Published private(set) var currentID: String? {
-        didSet { tellSounding() }
-    }
+    @Published private(set) var currentID: String?
     /// Sant när låten är pausad men fortfarande vald.
-    @Published private(set) var paused = false {
-        didSet { tellSounding() }
-    }
+    @Published private(set) var paused = false
     /// Låten som spelas, så som spelaren själv beskriver den. Används när
     /// låten inte längre finns i spellistan.
     @Published private(set) var playing: PlaylistTrack?
@@ -38,18 +34,6 @@ final class MusicPlayback: ObservableObject {
     /// behörighet eller prenumeration. De två har egna lägen, 09 och 14.
     static let troubleMessage = "Kunde inte spela låten."
 
-    /// Hur uppspelningen står. Lyssningsläget läser den: musiken går först,
-    /// och lyssningen startar igen först när det är tyst.
-    var sound: TRPlaybackSound {
-        guard currentID != nil else { return .silent }
-        return paused ? .held : .playing
-    }
-
-    /// Anropas när läget ändras.
-    var onSound: ((TRPlaybackSound) -> Void)?
-
-    /// Det senast lämnade beskedet, så att samma sak inte sägs två gånger.
-    private var told: TRPlaybackSound = .silent
     /// Pausad av en igenkänning, och ska startas igen när den är klar.
     private var heldForRecognition = false
 
@@ -223,15 +207,6 @@ final class MusicPlayback: ObservableObject {
         playing = nil
         currentID = nil
         paused = false
-    }
-
-    /// Säger till när uppspelningen börjar eller slutar låta, men bara när
-    /// det ändrats.
-    private func tellSounding() {
-        let now = sound
-        guard now != told else { return }
-        told = now
-        onSound?(now)
     }
 
     // MARK: - Igenkänningen

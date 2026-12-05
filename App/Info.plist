@@ -13,10 +13,8 @@
     <key>UIApplicationSceneManifest</key><dict>
         <key>UIApplicationSupportsMultipleScenes</key><false/>
     </dict>
-    <!-- Uppspelningen fortsatter nar telefonen lases eller appen lamnas.
-         Samma lage halls mikrofonen oppen: Lyssningslaget och en pagaende
-         latigenkanning fortsatter i bakgrunden och med last skarm, se
-         MusicCenter (direktiv 65). -->
+    <!-- Spellistan fortsatter spela nar telefonen lases eller appen lamnas.
+         Latigenkanningen stangs av da, se MusicCenter (direktiv 66). -->
     <key>UIBackgroundModes</key><array><string>audio</string></array>
     <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
     <key>NSLocalNetworkUsageDescription</key><string>Tech Rabbit Remote använder ditt lokala nätverk för att hitta och styra din TV.</string>

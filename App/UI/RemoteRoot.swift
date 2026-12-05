@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 import AiMCore
 import UIKit
@@ -48,7 +47,6 @@ struct RemoteRoot: View {
                         openPanel: { open($0) },
                         aiButton: AnyView(
                             AIHeaderButton(recognizer: music.recognizer,
-                                           listening: music.listening,
                                            onTap: { tapAI() })
                         )
                     )
@@ -160,12 +158,23 @@ struct RemoteRoot: View {
         // Byte av utseende: korsövergång, direkt vid Reducera rörelse.
         .animation(reduceMotion ? nil : .easeInOut(duration: TRMotion.theme),
                    value: appearanceRaw)
-        // Ett flikbyte är ett sätt att lämna skärmen. Skärmen stängs, men
-        // igenkänningen och lyssningsläget fortsätter.
+        // Ett flikbyte är ett sätt att lämna fjärren. En lyssning som
+        // startades med AI-knappen stängs därför av (Fredriks beslut,
+        // direktiv 66). Skärmen Låtigenkänning stängs också, och den
+        // stängningen tar hand om en lyssning som startades där, se
+        // onChange(of: musicOpen).
+        //
         // Kortet ligger kvar när man byter flik: det hör till träffen, inte
         // till fjärren, och ligger på samma plats i båda flikarna.
         .onChange(of: tab) { _ in
+            music.left(.remote)
             if musicOpen { musicOpen = false }
+        }
+        // Låtigenkänning stängdes, med pilen, krysset, ett flikbyte eller
+        // på något annat sätt. En lyssning som startades på den skärmen hör
+        // till den och stängs av. Startades den i fjärren rörs den inte.
+        .onChange(of: musicOpen) { open in
+            if !open { music.left(.screen) }
         }
         .onChange(of: connection.ready) { ready in
             if ready { TRHaptics.connected() }
@@ -175,46 +184,17 @@ struct RemoteRoot: View {
         }
         .onAppear { playEntrance() }
         .onChange(of: scenePhase) { phase in
-            if phase == .active {
-                playEntrance()
-                music.enteredForeground()
-            }
-            // Mikrofonen stängs INTE längre här. Lyssningsläget fortsätter
-            // med låst skärm och i andra appar, och en igenkänning får gå
-            // klart (Fredriks beslut, direktiv 65). Det enda fasen avgör är
-            // var nästa träff visas: omslagskort när appen syns, notis
-            // annars.
+            if phase == .active { playEntrance() }
+            // Låses telefonen eller går användaren till en annan app stängs
+            // lyssningen av (Fredriks beslut, direktiv 66).
             //
             // Bara .background räknas. iOS ger .inactive också medan en
-            // systemruta ligger framme — bland annat frågorna om mikrofonen
-            // och om notiser — och när Kontrollcenter dras ner eller en
-            // avisering kommer in. Appen syns fortfarande då.
+            // systemruta ligger framme — bland annat frågan om mikrofonen —
+            // och när Kontrollcenter dras ner eller en avisering kommer in.
+            // Appen syns fortfarande då, och med `!= .active` avbröts
+            // igenkänningen av frågan om mikrofonen, direkt efter start och
+            // utan att något syntes.
             if phase == .background { music.enteredBackground() }
-        }
-        // Ett tryck på en notis om en hittad låt. Identiteten följer med i
-        // utskicket i stället för att läsas ur `notifier.tapped`: @Published
-        // skickar det nya värdet INNAN det lagras, så den lagrade
-        // egenskapen är ännu den gamla här inne.
-        //
-        // Fliken rörs inte. Låtigenkänning ligger som ett lager över båda
-        // flikarna, och ett flikbyte stänger den (se onChange(of: tab)).
-        // En öppen panel stängs, eftersom panelerna ritas ovanpå skärmen.
-        .onReceive(music.notifier.$tapped) { identity in
-            guard let identity else { return }
-            close()
-            // Kortet för samma träff tas bort först. Kortlagret ligger
-            // sist och ritas alltså OVANPÅ Låtigenkänning, och det tar alla
-            // tryck så länge det finns ett kort, så ett kort som låg kvar
-            // hade täckt skärmen notisen skulle öppna. Ingen uttoning här:
-            // trycket byter yta, och kortet ska inte flyga iväg i hörnet
-            // medan skärmen växer fram.
-            found = nil
-            dismissCard = false
-            // Skärmen öppnas FÖRE låten läggs fram, så att en träff som
-            // kommer precis nu inte också blir ett kort: `result(_:)`
-            // hoppar över kortet när Låtigenkänning står uppe.
-            musicOpen = true
-            music.openTappedNotification(identity)
         }
         // Widgetens yta oppnar techrabbit://remote. Da visas fjarrskarmen och
         // en oppen panel stangs.
@@ -242,22 +222,14 @@ struct RemoteRoot: View {
     }
 
     /// Knappens mitt, uttryckt som en punkt i skärmens ruta.
-    /// Ett tryck på AI-knappen startar låtigenkänningen, och ett tryck
-    /// medan den lyssnar avbryter. Är Lyssningsläge på slår trycket av
-    /// läget, precis som reglaget i Låtigenkänning gör. Haptiken är samma
-    /// lätta tick som de andra knapparna i fjärren ger.
+    /// Ett tryck på AI-knappen startar en lyssning som pågår tills en låt
+    /// hittas eller tidsgränsen går ut, och ett tryck medan den lyssnar
+    /// avbryter. Lyssningen hör till fjärren: lämnar användaren fjärren
+    /// stängs den av. Haptiken är samma lätta tick som de andra knapparna i
+    /// fjärren ger.
     private func tapAI() {
         TRHaptics.play(.key)
-        if music.listening.isOn {
-            // Läget äger lyssningen, så det slås av först. En igenkänning
-            // som läget hunnit starta avbryts på vägen.
-            music.listening.turnOff()
-            if music.recognizer.isRunning { music.recognizer.cancel() }
-        } else if music.recognizer.isRunning {
-            music.recognizer.cancel()
-        } else {
-            music.recognizer.start()
-        }
+        music.tapListen(on: .remote)
     }
 
     /// Ett resultat från igenkänningen. En träff växer fram som
@@ -342,24 +314,17 @@ struct RemoteRoot: View {
 }
 
 /// Lyssnar på igenkänningen och på lyssningsläget, så att AI-knappen byter
-/// läge av sig själv. Knappen står i aktivt läge medan en igenkänning kör,
-/// och hela tiden så länge Lyssningsläge är på — då lyssnar appen faktiskt,
-/// även mellan försöken.
+/// läge av sig själv. Knappen står i aktivt läge medan en igenkänning kör.
 ///
 /// Knappens läge märks ut, så att träffen kan växa ur dess ljudvågor.
 /// Märkningen ritar ingenting och ändrar inte knappens utseende.
 @MainActor
 private struct AIHeaderButton: View {
     @ObservedObject var recognizer: ShazamRecognizer
-    @ObservedObject var listening: ListeningMode
     var onTap: () -> Void
 
     var body: some View {
-        // Står lyssningen stilla för att appen spelar musik visar knappen
-        // sovläge, fast reglaget är påslaget.
-        TRAIButton(active: recognizer.isRunning
-                   || (listening.isOn && !listening.standingBy),
-                   action: onTap)
+        TRAIButton(active: recognizer.isRunning, action: onTap)
             .anchorPreference(key: AIButtonAnchorKey.self, value: .bounds) { $0 }
     }
 }

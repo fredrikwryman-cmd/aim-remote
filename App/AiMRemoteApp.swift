@@ -24,11 +24,6 @@ struct AiMRemoteApp: App {
         // Startargument flyttas till appens egen domän, annars kan temat
         // aldrig ändras under en UI-testkörning.
         LaunchSeed.apply()
-        // Delegaten för notiser måste vara satt innan appen är klar med
-        // starten, annars kan ett tryck på notisen som väckte appen tappas.
-        // Inget tillstånd begärs här: frågan ställs först när Lyssningsläge
-        // slås på (Fredriks beslut, direktiv 65).
-        SongNotifier.shared.install()
     }
 
     var body: some Scene {

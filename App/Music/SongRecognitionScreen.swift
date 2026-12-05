@@ -18,8 +18,9 @@ import UIKit
 // Länken "Förslag på liknande låtar" i facits V.pl och skärmen 10 Förslag
 // är inte byggda: de kommer i ett senare direktiv (direktiv 50).
 //
-// Läge 11, frågan från lyssningsläget, är borta: lyssningsläget startar
-// igenkänningen själv (direktiv 48).
+// Läge 11, frågan från lyssningsläget, är borta, och sedan direktiv 66
+// finns inget lyssningsläge alls: en lyssning startas med ett tryck, hör
+// till den här skärmen och stängs av när användaren lämnar den.
 // ===========================================================================
 
 @MainActor
@@ -28,7 +29,6 @@ struct SongRecognitionScreen: View {
     // Delarna observeras var för sig: en ObservableObject skickar inte
     // vidare ändringar i en annan.
     @ObservedObject var recognizer: ShazamRecognizer
-    @ObservedObject var listening: ListeningMode
     @ObservedObject var history: SongHistoryStore
     @ObservedObject var playlist: MusicPlaylistService
     @ObservedObject var playback: MusicPlayback
@@ -39,7 +39,6 @@ struct SongRecognitionScreen: View {
     init(center: MusicCenter, onClose: @escaping () -> Void) {
         _center = ObservedObject(wrappedValue: center)
         _recognizer = ObservedObject(wrappedValue: center.recognizer)
-        _listening = ObservedObject(wrappedValue: center.listening)
         _history = ObservedObject(wrappedValue: center.history)
         _playlist = ObservedObject(wrappedValue: center.playlist)
         _playback = ObservedObject(wrappedValue: center.playback)
@@ -241,7 +240,6 @@ struct SongRecognitionScreen: View {
                     TRSongBars(height: 20, color: colors.buttonInk)
                     Text("Känn igen låten")
                 }
-                listeningCard
                 historyLink
             }
         }
@@ -268,7 +266,6 @@ struct SongRecognitionScreen: View {
                         .frame(width: 18, height: 18)
                     Text("Avbryt")
                 }
-                listeningCard
             }
         }
     }
@@ -307,7 +304,6 @@ struct SongRecognitionScreen: View {
                             Text("Lägg till i spellista")
                         }
                     }
-                    listeningCard
                 }
             }
         }
@@ -380,7 +376,6 @@ struct SongRecognitionScreen: View {
                     TRSongIcon.retry(colors.buttonInk)
                     Text("Försök igen")
                 }
-                listeningCard
             }
         }
     }
@@ -399,7 +394,6 @@ struct SongRecognitionScreen: View {
                     TRSongIcon.retry(colors.buttonInk)
                     Text("Försök igen")
                 }
-                listeningCard
             }
         }
     }
@@ -928,29 +922,6 @@ struct SongRecognitionScreen: View {
             .frame(maxWidth: .infinity)
     }
 
-    private var listeningCard: some View {
-        let colors = TRSongColors.of(scheme)
-        return SongCard {
-            HStack(spacing: 12) {
-                TRSongBars(height: 20, color: colors.ink)
-                Text("Lyssningsläge")
-                    .font(TRSongFont.regular(16))
-                    .foregroundStyle(colors.ink)
-                Spacer(minLength: 0)
-                Toggle("Lyssningsläge", isOn: Binding(
-                    get: { listening.isOn },
-                    set: { wanted in
-                        TRHaptics.selection()
-                        if wanted { listening.turnOn() } else { listening.turnOff() }
-                    }
-                ))
-                .labelsHidden()
-                .tint(colors.accent)
-            }
-            .frame(height: 56)
-        }
-    }
-
     private var historyLink: some View {
         let colors = TRSongColors.of(scheme)
         let count = history.songs.count
@@ -1020,10 +991,12 @@ struct SongRecognitionScreen: View {
 
     // MARK: - Handlingarna
 
+    /// Den stora knappen. Lyssningen hör till den här skärmen: lämnar
+    /// användaren den stängs den av (Fredriks beslut, direktiv 66).
     private func recognize() {
         TRHaptics.selection()
         saved = nil
-        recognizer.start()
+        center.tapListen(on: .screen)
     }
 
     private func add(_ song: RecognizedSong) {

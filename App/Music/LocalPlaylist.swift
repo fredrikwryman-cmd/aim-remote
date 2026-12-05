@@ -10,17 +10,6 @@ import Foundation
 // 30 sekunder, och varje rad kan öppnas i Spotify med en vanlig söklänk.
 // ===========================================================================
 
-/// Hur appens egen uppspelning står. Lyssningsläget läser den: musiken går
-/// först, och lyssningen startar igen först när det är tyst.
-enum TRPlaybackSound {
-    /// Inget är valt.
-    case silent
-    /// Låten spelas.
-    case playing
-    /// Låten är pausad men fortfarande vald.
-    case held
-}
-
 /// En låt i appens egen spellista. `id` är låtens identitet, samma som
 /// `RecognizedSong.identity`, så att samma låt inte hamnar två gånger.
 struct LocalSong: Identifiable, Codable, Equatable {
@@ -124,13 +113,9 @@ final class LocalPlaylistStore: ObservableObject {
 final class PreviewPlayback: ObservableObject {
 
     /// Låten som spelas, eller `nil` när inget spelas.
-    @Published private(set) var currentID: String? {
-        didSet { tellSound() }
-    }
+    @Published private(set) var currentID: String?
     /// Sant när låten är pausad men fortfarande vald.
-    @Published private(set) var paused = false {
-        didSet { tellSound() }
-    }
+    @Published private(set) var paused = false
     /// Låten som spelas, för minispelaren.
     @Published private(set) var playing: PlaylistTrack?
     /// Kort besked när en uppspelning inte gick.
@@ -141,14 +126,6 @@ final class PreviewPlayback: ObservableObject {
 
     static let troubleMessage = "Kunde inte spela låten."
 
-    var sound: TRPlaybackSound {
-        guard currentID != nil else { return .silent }
-        return paused ? .held : .playing
-    }
-
-    var onSound: ((TRPlaybackSound) -> Void)?
-
-    private var told: TRPlaybackSound = .silent
     private var player: AVPlayer?
     private var endWatch: AnyCancellable?
     /// Kön, i spellistans ordning. Bara låtar som har en förhandsvisning.
@@ -354,10 +331,4 @@ final class PreviewPlayback: ObservableObject {
         fresh.play()
     }
 
-    private func tellSound() {
-        let now = sound
-        guard now != told else { return }
-        told = now
-        onSound?(now)
-    }
 }
