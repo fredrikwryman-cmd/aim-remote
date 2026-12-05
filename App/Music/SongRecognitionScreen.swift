@@ -233,13 +233,21 @@ struct SongRecognitionScreen: View {
             SongRecognitionRing(mode: .idle) {
                 TRSongBars(height: 56, color: colors.accent)
             }
+            .ringStartsListening(recognize)
             title("Vilken låt spelas?")
             subtitle("Tryck för att känna igen musiken.")
             VStack(spacing: 10) {
-                SongButton(action: recognize) {
-                    TRSongBars(height: 20, color: colors.buttonInk)
-                    Text("Känn igen låten")
+                // Lyssningen startas med ett tryck på ringen (Fredriks
+                // beslut, direktiv 67). På knappens plats under ringen
+                // ligger nu vägen till spellistan, i samma knappstil och
+                // med bara ikonen. Etiketten är för skärmläsaren.
+                SongButton(action: {
+                    TRHaptics.selection()
+                    page = .playlist
+                }) {
+                    TRSongIcon.listPlay(colors.buttonInk)
                 }
+                .accessibilityLabel("Spellista")
                 historyLink
             }
         }
@@ -254,6 +262,7 @@ struct SongRecognitionScreen: View {
             SongRecognitionRing(mode: .listen) {
                 TRSongBars(height: 60, color: colors.accent, animated: true)
             }
+            .ringStartsListening(recognize)
             title("Söker efter låten")
             subtitle("Låt musiken spela en stund.")
             VStack(spacing: 10) {
@@ -280,6 +289,7 @@ struct SongRecognitionScreen: View {
             VStack(spacing: 0) {
                 status(colors.accent, "Låt hittad", animated: false)
                 SongRecognitionRing(mode: .hit, cover: true) { cover(song) }
+                    .ringStartsListening(recognize)
                 // En rad var: får den inte plats rullar den, titeln först.
                 rollingTitle(song.title)
                 rollingSubtitle(song.artist)
@@ -318,6 +328,7 @@ struct SongRecognitionScreen: View {
             VStack(spacing: 0) {
                 Spacer().frame(height: 26)
                 SongRecognitionRing(mode: .hit, cover: true, badge: true) { cover(song) }
+                    .ringStartsListening(recognize)
                 HStack(spacing: 8) {
                     TRSongIcon.checkInCircle(colors.accent, colors.checkInk)
                     Text("Tillagd i spellistan")
@@ -369,6 +380,7 @@ struct SongRecognitionScreen: View {
             SongRecognitionRing(mode: .error) {
                 TRSongIcon.questionNote(colors.iconMuted, colors.coreShadow)
             }
+            .ringStartsListening(recognize)
             message(recognizer.message
                     ?? "Ingen låt hittades. Prova igen när musiken hörs tydligare.")
             VStack(spacing: 10) {
@@ -387,6 +399,7 @@ struct SongRecognitionScreen: View {
             SongRecognitionRing(mode: .error) {
                 TRSongIcon.wifiOff(colors.iconMuted)
             }
+            .ringStartsListening(recognize)
             message(recognizer.message
                     ?? "Appen kunde inte nå Shazam. Kontrollera att telefonen har internet.")
             VStack(spacing: 10) {
@@ -1122,6 +1135,26 @@ struct SongRecognitionScreen: View {
 // ===========================================================================
 
 /// Facits `.btn`, `.btn.sec` och `.btn.out`.
+private extension View {
+    /// Trycket på ringen startar lyssningen, och avbryter en som pågår
+    /// (Fredriks beslut, direktiv 67).
+    ///
+    /// Ringen ritas exakt som förut: `onTapGesture` lägger ingenting till
+    /// utseendet. Träffytan är ringens egen cirkel, så att hela skivan går
+    /// att trycka på och inte bara de målade strecken.
+    ///
+    /// Etiketten är den som stod på knappen som togs bort i samma direktiv.
+    /// Utan den gick lyssningen inte att starta med skärmläsaren, eftersom
+    /// knappen var den enda vägen.
+    func ringStartsListening(_ action: @escaping () -> Void) -> some View {
+        contentShape(Circle())
+            .onTapGesture(perform: action)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Känn igen låten")
+    }
+}
+
 private struct SongButton<Label: View>: View {
     enum Kind {
         case primary, secondary, outline

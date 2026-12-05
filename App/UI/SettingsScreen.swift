@@ -75,7 +75,7 @@ struct SettingsScreen: View {
                         }
                     )
                     TRDivider()
-                    SettingsRow(icon: "music.note", title: "Låtigenkänning") {
+                    SettingsRow(icon: "music.note", title: "Rabbit Music Detector") {
                         openMusic()
                     }
                 }

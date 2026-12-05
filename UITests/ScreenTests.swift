@@ -98,6 +98,10 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.buttons["Hjälp"].exists)
         XCTAssertTrue(app.switches["Knappvibration"].exists)
         XCTAssertTrue(first(app, beginningWith: "Utseende").exists)
+        // Raden het "Latigenkanning" till direktiv 67. SettingsRow utan
+        // value ger etiketten ordagrant, sa den gar att prova exakt.
+        XCTAssertTrue(app.buttons["Rabbit Music Detector"].exists,
+                      "raden Rabbit Music Detector finns inte i Installningar")
         // Versionsraden laser bundlen. Numret star hardkodat har med flit:
         // faller testet har nagon andrat MARKETING_VERSION i project.yml utan
         // att mena det.
