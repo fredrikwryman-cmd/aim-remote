@@ -124,8 +124,9 @@ private final class StreamAnalyzerBox {
 /// ljudklassificerare känner appen igen att det spelas musik, och först när
 /// den är säker nog startar den en igenkänning. Ingen fråga ställs.
 ///
-/// Läget stängs när appen går i bakgrunden, och det syns alltid i
-/// gränssnittet att det är på.
+/// Läget fortsätter när appen går i bakgrunden och när skärmen låses
+/// (Fredriks beslut, direktiv 65). Det syns alltid i gränssnittet att det
+/// är på.
 @MainActor
 final class ListeningMode: NSObject, ObservableObject {
 
@@ -141,6 +142,12 @@ final class ListeningMode: NSObject, ObservableObject {
     /// Anropas när läget hört musik säkert nog. Igenkänningen startar då
     /// direkt, utan att användaren får en fråga.
     var onMusicHeard: (() -> Void)?
+
+    /// Anropas när läget faktiskt slagits på, alltså efter att frågan om
+    /// mikrofonen besvarats med ja. Används för att ställa frågan om notiser
+    /// första gången den behövs — direktiv 65 — och läget vet ingenting om
+    /// notiser självt.
+    var onTurnedOn: (() -> Void)?
 
     private var gate = ListeningGate()
     private let box = StreamAnalyzerBox()
@@ -164,6 +171,9 @@ final class ListeningMode: NSObject, ObservableObject {
                 message = MicrophoneAccess.deniedMessage
                 return
             }
+            // Mikrofonen är beviljad och läget är på. Nu, och inte vid
+            // appstart, är det dags för frågan om notiser.
+            onTurnedOn?()
             // Slogs läget av under frågan, eller är mikrofonen utlånad till
             // musiken eller till en igenkänning, startar analysen inte här.
             // Den startar när mikrofonen blir fri.

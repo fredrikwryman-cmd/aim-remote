@@ -53,6 +53,13 @@ final class MusicCenter: ObservableObject {
     let local = LocalPlaylistStore()
     /// Uppspelningen av Apples förhandsvisningar, i den egna spellistan.
     let preview = PreviewPlayback()
+    /// Notiserna om hittade låtar. Delas med appens start, som kopplar på
+    /// delegaten innan starten är klar.
+    let notifier = SongNotifier.shared
+
+    /// Sant medan appen syns. Styr bara VAR en träff visas: omslagskortet i
+    /// förgrunden, en notis annars. Lyssningen rörs inte av fasen.
+    @Published private(set) var inForeground = true
 
     init() {
         recognizer.onStart = { [weak self] in
@@ -66,7 +73,19 @@ final class MusicCenter: ObservableObject {
             self.preview.pauseForRecognition()
         }
         recognizer.onMatch = { [weak self] song in
-            self?.history.add(song)
+            guard let self else { return }
+            self.history.add(song)
+            // Syns appen visar den omslagskortet som förut, och ingen notis
+            // skickas. Ligger appen i bakgrunden eller är skärmen låst
+            // kommer träffen fram som en notis i stället.
+            guard self.presentation() == .notification else { return }
+            Task { await self.notifier.show(song) }
+        }
+        listening.onTurnedOn = { [weak self] in
+            // Notisfrågan ställs första gången Lyssningsläge slås på, och
+            // först efter att frågan om mikrofonen är besvarad med ja.
+            // Nekas notiser fortsätter lyssningen utan dem.
+            Task { await self?.notifier.requestAuthorizationIfNeeded() }
         }
         recognizer.onFinish = { [weak self] in
             guard let self else { return }
@@ -97,10 +116,53 @@ final class MusicCenter: ObservableObject {
         }
     }
 
-    /// Appen lämnar skärmen: mikrofonen stängs och lyssningsläget slås av.
-    func leftForeground() {
-        recognizer.cancel()
-        listening.turnOff()
+    /// Appen lämnar skärmen.
+    ///
+    /// Fram till direktiv 65 stängdes mikrofonen här: `recognizer.cancel()`
+    /// och `listening.turnOff()`. Fredriks beslut är att Lyssningsläge ska
+    /// fortsätta med låst skärm och i andra appar, och att en igenkänning
+    /// ska få gå klart, så ingetdera görs längre. Bakgrundsläget `audio` i
+    /// Info.plist och den aktiva ljudsessionen i `MusicAudioEngine` håller
+    /// mikrofonen öppen.
+    ///
+    /// Det enda som ändras är var nästa träff visas.
+    func enteredBackground() {
+        inForeground = false
+    }
+
+    /// Appen syns igen. Nästa träff blir ett omslagskort som förut.
+    ///
+    /// Bara `.active` räknas som framme, aldrig `.inactive`: iOS ger
+    /// `.inactive` medan en systemruta ligger över appen — bland annat
+    /// frågorna om mikrofonen och om notiser — och appen syns fortfarande då.
+    func enteredForeground() {
+        inForeground = true
+    }
+
+    /// Var en träff ska visas just nu.
+    func presentation() -> MatchPresentation {
+        MatchPresentation.forMatch(inForeground: inForeground)
+    }
+
+    /// Ett tryck på en notis: Låt hittad läggs fram för just den låten.
+    ///
+    /// Låten plockas ur historiken på sin identitet, inte på sitt id — en
+    /// låt som känns igen en andra gång behåller den gamla radens id, så
+    /// id:t ur träffen finns inte alltid i listan. Hittas den inte rörs
+    /// ingenting, och skärmen visar det den redan stod på.
+    ///
+    /// Identiteten skickas in i stället för att läsas ur `notifier.tapped`:
+    /// @Published skickar det nya värdet innan det lagras, så den som lyssnar
+    /// kan inte lita på den lagrade egenskapen.
+    ///
+    /// Returnerar sant när låten fanns och lades fram.
+    @discardableResult
+    func openTappedNotification(_ identity: String) -> Bool {
+        notifier.tapped = nil
+        guard let song = history.songs.first(where: { $0.identity == identity })
+        else { return false }
+        recognizer.show(song)
+        return true
     }
 
     func updatePlaylist() async {

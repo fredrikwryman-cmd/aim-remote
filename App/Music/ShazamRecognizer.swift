@@ -115,6 +115,19 @@ final class ShazamRecognizer: NSObject, ObservableObject {
         failure = nil
     }
 
+    /// Lägger fram en låt som Låt hittad igen, utan att känna igen något
+    /// nytt. Används när ett tryck på en notis ska öppna just den låten.
+    ///
+    /// Pågår en igenkänning rörs ingenting: den får gå klart, och dess eget
+    /// resultat är det som ska visas.
+    func show(_ found: RecognizedSong) {
+        guard phase != .listening else { return }
+        song = found
+        message = nil
+        failure = nil
+        phase = .found
+    }
+
     private func beginListening() {
         startDeadline()
         if #available(iOS 17.0, *) {

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import AiMCore
 import UIKit
@@ -174,17 +175,38 @@ struct RemoteRoot: View {
         }
         .onAppear { playEntrance() }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { playEntrance() }
-            // Mikrofonen får inte ligga kvar på när appen går i bakgrunden.
-            // Förut stängde testskärmen den; nu kan AI-knappen starta
-            // igenkänningen utan att skärmen är öppen.
+            if phase == .active {
+                playEntrance()
+                music.enteredForeground()
+            }
+            // Mikrofonen stängs INTE längre här. Lyssningsläget fortsätter
+            // med låst skärm och i andra appar, och en igenkänning får gå
+            // klart (Fredriks beslut, direktiv 65). Det enda fasen avgör är
+            // var nästa träff visas: omslagskort när appen syns, notis
+            // annars.
             //
             // Bara .background räknas. iOS ger .inactive också medan en
-            // systemruta ligger framme — bland annat frågan om mikrofonen —
-            // och när Kontrollcenter dras ner eller en avisering kommer in.
-            // Med `!= .active` avbröts igenkänningen av frågan om
-            // mikrofonen, direkt efter start och utan att något syntes.
-            if phase == .background { music.leftForeground() }
+            // systemruta ligger framme — bland annat frågorna om mikrofonen
+            // och om notiser — och när Kontrollcenter dras ner eller en
+            // avisering kommer in. Appen syns fortfarande då.
+            if phase == .background { music.enteredBackground() }
+        }
+        // Ett tryck på en notis om en hittad låt. Identiteten följer med i
+        // utskicket i stället för att läsas ur `notifier.tapped`: @Published
+        // skickar det nya värdet INNAN det lagras, så den lagrade
+        // egenskapen är ännu den gamla här inne.
+        //
+        // Fliken rörs inte. Låtigenkänning ligger som ett lager över båda
+        // flikarna, och ett flikbyte stänger den (se onChange(of: tab)).
+        // En öppen panel stängs, eftersom panelerna ritas ovanpå skärmen.
+        .onReceive(music.notifier.$tapped) { identity in
+            guard let identity else { return }
+            close()
+            // Skärmen öppnas FÖRE låten läggs fram, så att träffen inte
+            // också blir ett omslagskort: `result(_:)` hoppar över kortet
+            // när Låtigenkänning står uppe.
+            musicOpen = true
+            music.openTappedNotification(identity)
         }
         // Widgetens yta oppnar techrabbit://remote. Da visas fjarrskarmen och
         // en oppen panel stangs.
