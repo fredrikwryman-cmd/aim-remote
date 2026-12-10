@@ -9,10 +9,11 @@ struct AiMRemoteApp: App {
     @AppStorage("tr.remote.theme") private var appearanceRaw = AppearanceMode.standard.rawValue
     @AppStorage("tr.remote.onboarded") private var onboarded = false
     @Environment(\.scenePhase) private var scenePhase
-    /// Kaninskärmen möter användaren vid varje kallstart och varje gång appen
-    /// kommer tillbaka från bakgrunden. UI-testerna startar appen med
-    /// `-tr.remote.onboarded` och hoppar då över den.
-    @State private var rabbitLocked = !RabbitLock.isSuppressed()
+    /// Splashen visas vid varje kallstart, före allt annat, och försvinner när
+    /// den anropar sin closure. Läget bor i appen och inte i en vy, så att en
+    /// återkomst från bakgrunden aldrig visar den igen: processen lever kvar
+    /// och värdet står då redan på true (Fredriks beslut, direktiv 69).
+    @State private var splashDone = false
     #if CAST_TESTVIEW
     // Cast-prototypen: egen delegat, egen tjänst, ingen koppling till
     // TVConnection. Finns bara när CAST_TESTVIEW är kompilerad in.
@@ -75,21 +76,17 @@ struct AiMRemoteApp: App {
                 }
                 #endif
             }
-            // Kaninlagret ligger som overlay och inte som syskon i ZStack-en.
-            // En overlay mäts mot det den ligger över och kan aldrig ändra
-            // dess storlek; som syskon drog lagret i stället ut roten bredare
-            // än skärmen, så att fjärren ritades förstorad och beskuren.
-            // Lagret ligger kvar även när det är dolt, så att webbvyn inuti
-            // kaninen inte laddas om vid varje återkomst.
+            // Splashlagret ligger som overlay och inte som syskon i ZStack-en,
+            // av samma skäl som kaninlagret gjorde: en overlay mäts mot det
+            // den ligger över och kan aldrig ändra dess storlek. Som syskon
+            // drog lagret i stället ut roten bredare än skärmen, så att
+            // fjärren ritades förstorad och beskuren (bygge 28). Lagret tas
+            // bort när splashen är spelad, så att dess tidslinje stannar och
+            // ingen väg tillbaka finns.
             .overlay {
-                RabbitLockScreen(isLocked: rabbitLocked) {
-                    let motion = UIAccessibility.isReduceMotionEnabled
-                    withAnimation(.easeOut(duration: motion ? TRMotion.swap : TRMotion.push)) {
-                        rabbitLocked = false
-                    }
+                if !splashDone {
+                    AIRemoteSplash { splashDone = true }
                 }
-                .opacity(rabbitLocked ? 1 : 0)
-                .allowsHitTesting(rabbitLocked)
             }
             .task {
                 // Återanslutningen startar direkt, oavsett startskärmen.
@@ -110,11 +107,6 @@ struct AiMRemoteApp: App {
                     // Anslutningen behålls den stund iOS ger oss och stängs
                     // sedan snyggt. Inga omförsök medan appen ligger undan.
                     connection.sceneLeftForeground()
-                    // Kaninen läggs tillbaka medan skärmen är borta, så att
-                    // den möter användaren vid återkomsten. Låsningen sker
-                    // här och inte vid .active, så att ett kort .inactive
-                    // (Kontrollcenter, en systemruta) inte låser fjärren.
-                    if !RabbitLock.isSuppressed() { rabbitLocked = true }
                 default:
                     break
                 }

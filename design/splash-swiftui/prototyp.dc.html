@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<title>TechRabbit AI-Remote · Splash · LÅST 2026-12-10</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"></link>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous"></link>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@100..900&amp;family=Unbounded:wght@300..900&amp;family=Syne:wght@400..800&amp;family=Space+Grotesk:wght@300..700&amp;family=Sora:wght@300..800&amp;family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=Inter+Tight:wght@300..900&amp;display=swap"></link>
+<style>@keyframes a1Rise{0%{transform:translateY(70px);opacity:0}60%{opacity:1}80%{transform:translateY(-6px)}100%{transform:none;opacity:1}}
+@keyframes aFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes rnFloat{from{transform:translateY(-7px)}to{transform:translateY(7px)}}
+@keyframes rnDrift{from{transform:translateX(calc(var(--dx) * -1))}to{transform:translateX(var(--dx))}}
+@keyframes rnOut{to{opacity:0}}
+@keyframes rnSheen{from{background-position:120% 0}to{background-position:-20% 0}}
+@keyframes rnBlurIn{0%{filter:blur(5px)}70%{filter:blur(0)}100%{filter:none}}
+@keyframes rnBlurOut{0%,25%{filter:none}100%{filter:blur(6px)}}
+@keyframes rnTiltIn{0%{transform:rotate(-10deg) skewX(-8deg)}100%{transform:none}}
+@keyframes rnTiltOut{0%,25%{transform:none}100%{transform:rotate(8deg) skewX(6deg)}}
+@keyframes rnBump{0%{transform:none}40%{transform:scale(1.03)}100%{transform:none}}
+@keyframes rnDotIn{from{transform:scale(0);opacity:0}to{transform:none;opacity:1}}
+@keyframes rnDot{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes rnO3{0%{transform:none;opacity:1}30%{transform:translateY(calc(var(--ly) * -1))}45%{opacity:1}100%{transform:translateY(var(--dj));opacity:0}}
+@keyframes rnO5{from{transform:translateY(100%)}to{transform:none}}
+@keyframes rnO7{to{transform:translate(var(--tx),var(--ty)) scale(.15);opacity:0}}
+@keyframes rnO7d{0%{transform:scale(0);opacity:0}40%{transform:scale(1);opacity:1}100%{transform:scale(.6);opacity:0}}
+@keyframes rnO8{0%{opacity:0}30%{opacity:.3}100%{opacity:0}}
+@keyframes rnO9{to{transform:translateY(-70px);opacity:0}}
+@keyframes rnRoll{from{transform:translateY(-16px);opacity:.15;filter:blur(1.5px)}to{transform:none;opacity:1;filter:none}}
+@media (prefers-reduced-motion:reduce){[data-rn-bg] *{animation:none!important}}
+[data-paused="1"] *{animation-play-state:paused!important}
+html,body{margin:0;background:#ECEBE7;-webkit-font-smoothing:antialiased}*{box-sizing:border-box}a{color:#176326}a:hover{color:#000}</style>
+</helmet>
+<section style="min-height:100vh;padding:40px 32px;font-family:Archivo,system-ui,-apple-system,sans-serif;color:#111;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-direction:column;gap:6px;max-width:900px"><h1 style="margin:0;font-size:26px;font-weight:800">TechRabbit AI-Remote · Splash · LÅST 2026-12-10</h1><p style="margin:0;font-size:15px;line-height:1.5;color:#5F5F5F">Bakgrund D, Kommandon. Ordform 2: AI i grönt (88 px) ovanför Remote (96 px). Bricolage Grotesque 800. Effekterna 1 Tajtare och tyngre, 2 Optisk kerning, 3 Mjuk svävskugga, 5 Spegling, 6 Oskärpa i fart och 9 Grön punkt är på. Punkten visas inte, eftersom grönt AI ersätter den. Outro 7, Ihopdragning. Logon är 86 px och flyttad x 261, y 83. TechRabbit-texten är flyttad x 239, y 73. Paus 1,25 s, lyft 30, djup 300, tempo 0,25. Bakgrunden ses från vänster med 18° lutning. Splashen loopar för granskning. I appen spelas den en gång.</p></div>
+<div style="display:flex;gap:40px;align-items:flex-start;flex-wrap:wrap">
+<div style="display:flex;flex-direction:column;align-items:center;gap:14px">
+<div data-screen-label="Splash {{ appNamn }}" data-paused="{{ pausedAttr }}" style="width:404px;height:858px;border-radius:52px;border:7px solid #111;overflow:hidden;position:relative;background:#FAFAFA;box-shadow:0 20px 40px -18px rgba(0,0,0,.35)"><div style="position:absolute;inset:0;perspective:{{ persp }};perspective-origin:0% 50%;transform:{{ zoom }};transform-origin:0% 50%"><div style="position:absolute;inset:0;transform:{{ tilt }};transform-origin:0% 50%">{{ bg }}</div></div>{{ el }}</div>
+<button onClick="{{ spela }}" style="min-height:44px;padding:0 20px;border-radius:999px;background:#111;color:#fff;font:600 14px Archivo,system-ui,sans-serif;border:0;cursor:pointer">Spela igen</button>
+
+</div>
+
+</div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { run: 0, app: 'remote', bgv: { calc: 'A', tt: 'A', chat: 'A', remote: 'D' }, ttForm: 1, rForm: 2, fx: { 1: true, 2: true, 3: true, 5: true, 6: true, 9: true }, outro: 7, font: 'Bricolage Grotesque', wt: 800, logo: 86, logoPos: { x: 261, y: 83 }, trPos: { x: 239, y: 73 }, aiSize: 88, remSize: 96 };
+  constructor(p) {
+    super(p);
+    this.P = [[34,38,'8'],[102,71,'7',1],[222,39,'+'],[339,38,'3',1],[40,127,'×'],[341,112,'/'],[297,163,'÷'],[42,207,'2'],[343,229,'8'],[34,303,'0',1],[328,320,'+',1],[41,398,'='],[341,405,'2'],[39,460,'3'],[320,487,'−'],[349,551,'8'],[318,620,'=',1],[334,720,'0',1],[43,780,'7'],[167,790,'÷'],[160,135,'4'],[250,110,'−'],[130,230,'='],[215,205,'6',1],[270,280,'×'],[115,330,'9'],[190,300,'+'],[240,380,'5'],[150,430,'÷',1],[260,455,'1'],[95,180,'/'],[270,790,'2'],[345,800,'×']];
+    this.motion = this.P.map(() => ({ dur: 2.8 + Math.random() * 4.5, del: -Math.random() * 6, xdur: 3.5 + Math.random() * 7, xdel: -Math.random() * 8, dx: 4 + Math.round(Math.random() * 9) }));
+    this.reset();
+  }
+  pick(a, not) { let v, g = 0; do { v = a[Math.floor(Math.random() * a.length)]; } while (v === not && ++g < 20); return v; }
+  sv(w, h, kids, sw) { return React.createElement('svg', { width: w, height: h, viewBox: '0 0 ' + w + ' ' + h, fill: 'none', stroke: 'currentColor', strokeWidth: sw || 3.2, strokeLinecap: 'round', strokeLinejoin: 'round', style: { display: 'block', overflow: 'visible' } }, kids); }
+  g7(v, w, h) {
+    const E = React.createElement; w = w || 28; h = h || 40;
+    const seg = { a: 'M8 4H22', b: 'M25 7V19', c: 'M25 25V37', d: 'M8 40H22', e: 'M5 25V37', f: 'M5 7V19', g: 'M8 22H22' };
+    const dm = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', A: 'abcefg', b: 'cdefg', C: 'adef', d: 'bcdeg', E: 'adefg', F: 'aefg', H: 'bcefg', J: 'bcde', L: 'def', o: 'cdeg', P: 'abefg', r: 'eg', S: 'afgcd', t: 'defg', U: 'bcdef', y: 'bcdfg', '?': 'abge', '-': 'g' };
+    let d = '', dots = null;
+    const dot = (k, cx, cy) => E('circle', { key: k, cx, cy, r: 2.2, fill: 'currentColor', stroke: 'none' });
+    if (dm[v]) d = dm[v].split('').map(c => seg[c]).join(' ');
+    else if (v === '+') d = seg.g + ' M15 13V31';
+    else if (v === '−') d = seg.g;
+    else if (v === '×') d = 'M9 13L21 31M21 13L9 31';
+    else if (v === '÷') { d = seg.g; dots = [dot(1, 15, 13), dot(2, 15, 31)]; }
+    else if (v === '=') d = 'M8 17H22M8 27H22';
+    else if (v === '/') d = 'M22 8L9 36';
+    else if (v === ':') { dots = [dot(1, 15, 15), dot(2, 13, 31)]; }
+    return E('svg', { width: w, height: h, viewBox: '0 0 30 44', fill: 'none', stroke: 'currentColor', strokeWidth: 3.4, strokeLinecap: 'round', style: { display: 'block', overflow: 'visible' } }, E('g', { transform: 'translate(4 0) skewX(-9)' }, E('path', { d }), dots));
+  }
+  row7(str, s) { const E = React.createElement; return E('div', { style: { display: 'flex', gap: 1 } }, str.split('').map((c, i) => E('div', { key: i }, this.g7(c, Math.round(28 * s), Math.round(40 * s))))); }
+  bubble(w, side, inner) {
+    const E = React.createElement;
+    const tail = side === 'L' ? 'M9 23L6 30L15 23' : 'M' + (w - 9) + ' 23L' + (w - 6) + ' 30L' + (w - 15) + ' 23';
+    return E('div', { style: { position: 'relative', width: w, height: 32 } }, this.sv(w, 32, [E('path', { key: 1, d: 'M10 1.5H' + (w - 10) + 'A8.5 8.5 0 0 1 ' + (w - 1.5) + ' 10V14.5A8.5 8.5 0 0 1 ' + (w - 10) + ' 23H10A8.5 8.5 0 0 1 1.5 14.5V10A8.5 8.5 0 0 1 10 1.5Z' }), E('path', { key: 2, d: tail })], 2.6), inner);
+  }
+  DEFS() {
+    if (this._defs) return this._defs;
+    const E = React.createElement;
+    const D = '0123456789'.split(''), O = ['+', '−', '×', '÷', '=', '/'], L = 'AbCdEFHJLoPrStUy?'.split('');
+    const bars = () => [0, 1, 2, 3].map(() => 6 + Math.floor(Math.random() * 31)).join(',');
+    const icon = (k) => {
+      const p = (d, key) => E('path', { key: key || d, d });
+      const c = (cx, cy, r, fill, key, op) => E('circle', { key: key || (cx + '' + cy + r), cx, cy, r, fill: fill ? 'currentColor' : 'none', stroke: fill ? 'none' : 'currentColor', opacity: op });
+      const m = {
+        mic: [E('rect', { key: 'r', x: 10, y: 4, width: 10, height: 18, rx: 5 }), p('M5 18a10 10 0 0 0 20 0'), p('M15 28V35'), p('M10 35H20')],
+        btn: [c(15, 20, 12), c(15, 20, 5, true)],
+        sig: [c(15, 20, 2.6, true), p('M9.5 14.5a8 8 0 0 0 0 11'), p('M20.5 14.5a8 8 0 0 1 0 11'), p('M5 10a14 14 0 0 0 0 20'), p('M25 10a14 14 0 0 1 0 20')],
+        wave: [p('M2 20Q6 6 10 20T18 20T26 20T30 20')],
+        up: [p('M15 32V9'), p('M7 17l8-8 8 8')], down: [p('M15 8V31'), p('M7 23l8 8 8-8')],
+        left: [p('M27 20H4'), p('M12 12l-8 8 8 8')], right: [p('M3 20H26'), p('M18 12l8 8-8 8')],
+        dpad: [p('M11 6h8v9h9v10h-9v9h-8v-9H2V15h9z')], ok: [c(15, 20, 12), c(15, 20, 5)],
+        play: [p('M9 8L25 20L9 32Z')], pause: [p('M10 9V31'), p('M20 9V31')], plus: [p('M15 9V31'), p('M4 20H26')], minus: [p('M4 20H26')],
+        wifi: [p('M3 19a17 17 0 0 1 24 0'), p('M8 24a10 10 0 0 1 14 0'), c(15, 30, 2.4, true)],
+        link: [p('M4 14H25'), p('M20 9l5 5-5 5'), p('M26 27H5'), p('M10 22l-5 5 5 5')],
+        ping: [c(15, 20, 3, true), c(15, 20, 9), c(15, 20, 15, false, 'o', .4)],
+        spark: [E('path', { key: 'sp', d: 'M15 5Q16.6 18.4 28 20Q16.6 21.6 15 35Q13.4 21.6 2 20Q13.4 18.4 15 5Z', fill: 'currentColor', stroke: 'none' })],
+        wave2: [p('M1 20Q4 10 7 20T13 20T19 20T25 20T31 20')],
+        eq: [p('M5 16V24'), p('M11 9V31'), p('M17 13V27'), p('M23 6V34'), p('M29 17V23')]
+      };
+      const b = k.match(/^bars(\d)$/);
+      if (b) { const n = +b[1]; return this.sv(30, 40, [0, 1, 2, 3].map(i => E('rect', { key: i, x: 2 + i * 7.5, y: 34 - (8 + i * 6), width: 5, height: 8 + i * 6, rx: 1.5, fill: i < n ? 'currentColor' : 'none', opacity: i < n ? 1 : .45, strokeWidth: 1.8 }))); }
+      return this.sv(30, 40, m[k]);
+    };
+    const dots3 = (w) => E('div', { style: { position: 'absolute', left: 0, top: 0, width: w, height: 24, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 4 } }, [0, 1, 2].map(j => E('span', { key: j, style: { width: 4.5, height: 4.5, borderRadius: '50%', background: 'currentColor', animation: 'rnDot 1.2s ease-in-out ' + (j * .18) + 's infinite' } })));
+    const pool = (namn, arr, draw) => ({ namn, gen: s => this.pick(arr, s.v), init: () => this.pick(arr), draw });
+    this._defs = {
+      calc: { A: { namn: 'Siffror och räknetecken', init: i => this.P[i][2], gen: s => this.pick(/\d/.test(s.v) ? D : O, s.v), draw: v => this.g7(v) } },
+      tt: {
+        A: { namn: 'Ljudvåg (staplar som pulserar)', init: bars, gen: bars, draw: v => this.sv(32, 40, v.split(',').map((h, i) => E('rect', { key: i, x: 1 + i * 8, y: 38 - h, width: 5, height: +h, rx: 2.5, fill: 'currentColor', stroke: 'none', style: { transition: 'y 180ms ease, height 180ms ease' } }))) },
+        B: pool('Sändknapp och signal', ['mic', 'btn', 'sig', 'wave'], icon),
+        C: { namn: 'Tidskoder', init: () => Math.floor(Math.random() * 3) + ':' + String(Math.floor(Math.random() * 60)).padStart(2, '0'), gen: () => Math.floor(Math.random() * 3) + ':' + String(Math.floor(Math.random() * 60)).padStart(2, '0'), draw: v => this.row7(v, .55) }
+      },
+      chat: {
+        A: pool('Krypterade tecken', L, v => this.g7(v)),
+        B: { namn: 'Pratbubblor som skriver', init: () => this.pick([34, 44, 54]) + this.pick(['L', 'R']), gen: s => this.pick(['34L', '44L', '54L', '34R', '44R', '54R'], s.v), draw: v => { const w = parseInt(v); return this.bubble(w, v.slice(-1), dots3(w)); } },
+        C: pool('Bubblor med tecken', L, v => this.bubble(38, 'L', E('div', { style: { position: 'absolute', left: 11, top: 1.5 } }, this.g7(v, 15, 21))))
+      },
+      remote: {
+        A: pool('Fjärrkontroll', ['up', 'down', 'left', 'right', 'dpad', 'ok', 'play', 'pause', 'plus', 'minus'], icon),
+        B: pool('Uppkoppling', ['bars1', 'bars2', 'bars3', 'bars4', 'wifi', 'link', 'ping'], icon),
+        C: { namn: 'Koordinater', init: () => this.pick(['x', 'y']) + String(Math.floor(Math.random() * 1000)).padStart(3, '0'), gen: () => this.pick(['x', 'y']) + String(Math.floor(Math.random() * 1000)).padStart(3, '0'), draw: v => E('div', { style: { display: 'flex', alignItems: 'flex-end', gap: 3 } }, E('span', { style: { font: '700 15px Archivo,system-ui,sans-serif', lineHeight: 1, paddingBottom: 1 } }, v[0]), this.row7(v.slice(1), .5)) },
+        D: pool('Kommandon', ['▶ PLAY', 'VOL +', 'VOL −', 'CH 3', 'CH 12', 'OFF', 'ON', 'MUTE', '⏸ PAUS', 'REC', '◀◀', '▶▶'], v => E('div', { style: { border: '1.6px solid currentColor', borderRadius: 8, padding: '5px 8px', font: '700 12px Archivo,system-ui,sans-serif', letterSpacing: '.08em', whiteSpace: 'nowrap', lineHeight: 1 } }, v)),
+        E: pool('Fjärrkontroll med AI-gnistor', ['up', 'down', 'left', 'right', 'dpad', 'ok', 'play', 'pause', 'spark', 'spark', 'spark'], icon),
+        F: pool('Från röst till kommando', ['wave', 'wave2', 'eq', 'eq', 'up', 'right', 'play', 'ok', 'spark'], icon)
+      }
+    };
+    return this._defs;
+  }
+  def(st) { st = st || this.state; return this.DEFS()[st.app][st.bgv[st.app]]; }
+  reset(st) { const d = this.def(st); this.slots = this.P.map((p, i) => { const v = d.init(i); return { x: p[0], y: p[1], v, prev: v, n: 0, green: !!p[3] }; }); }
+  word(st) {
+    st = st || this.state; const a = st.app, f = st.ttForm;
+    if (a === 'calc') return { lines: ['Calc'], fs: 110 };
+    if (a === 'chat') return { lines: ['Chat'], fs: 110 };
+    if (a === 'remote') { const r = st.rForm || 2; if (r === 3) return { lines: ['AI-Remote'], fs: 64 }; return { lines: ['AI', 'Remote'], fs: 110, greenLine: r === 2 ? 0 : undefined }; }
+    if (f === 2) return { lines: ['Tap&Talk'], fs: 72 };
+    return { lines: ['Tap&', 'Talk'], fs: 110, greenAmp: f === 3 };
+  }
+  timing() {
+    const w = this.word(), n = w.lines.join('').length, paus = Math.round((1.25) * 1000);
+    const riseEnd = (n - 1) * 70 + 620, fall = riseEnd + paus, T = fall + (n - 1) * 70 + 700 + 100;
+    return { n, paus, riseEnd, fall, T };
+  }
+  outro() { return this.state.outro ?? 3; }
+  spela() { this.t0 = performance.now(); this.setState(s => ({ run: s.run + 1, paused: false })); }
+  go(patch) { this.t0 = performance.now(); this.setState(s => { const ns = Object.assign({}, s, patch, { run: s.run + 1 }); if (patch.app || patch.bgv) this.reset(ns); return { ...patch, run: s.run + 1 }; }); }
+  componentDidMount() {
+    let k = 0;
+    this.t0 = performance.now();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { this.fitMap = {}; this.forceUpdate(); });
+    document.fonts && document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => { this.fitMap = {}; this.forceUpdate(); });
+    this.tick = setInterval(() => {
+      if (false || this.state.paused) return;
+      const el = performance.now() - this.t0, T = this.timing().T, o = this.outro();
+      if (true && el > T + 1700) { this.spela(); return; }
+      if (el > T + 200 || (o === 4 && el > T - 500) || (o === 10 && el > T - 200)) { this.forceUpdate(); return; }
+      k++;
+      const sl = this.slots, sp = 0.25, d = this.def();
+      const nChange = Math.max(1, Math.round(3 * sp));
+      for (let i = 0; i < nChange; i++) { const s = sl[Math.floor(Math.random() * sl.length)]; s.prev = s.v; s.v = d.gen(s); s.n++; }
+      sl.forEach(s => { if (s.green && Math.random() < 0.35 * sp) { s.prev = s.v; s.v = d.gen(s); s.n++; } });
+      if (k % 7 === 0) { const g = sl.filter(s => s.green), w = sl.filter(s => !s.green); const a = g[Math.floor(Math.random() * g.length)], b = w[Math.floor(Math.random() * w.length)]; a.green = false; b.green = true; }
+      this.forceUpdate();
+    }, 200);
+  }
+  componentWillUnmount() { clearInterval(this.tick); }
+  dragLogo = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const sx = e.clientX, sy = e.clientY, o = this.state.logoPos || { x: 0, y: 0 };
+    const mv = (ev) => this.setState({ logoPos: { x: Math.round(o.x + ev.clientX - sx), y: Math.round(o.y + ev.clientY - sy) } });
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  };
+  dragTr = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const sx = e.clientX, sy = e.clientY, o = this.state.trPos || { x: 0, y: 0 };
+    const mv = (ev) => this.setState({ trPos: { x: Math.round(o.x + ev.clientX - sx), y: Math.round(o.y + ev.clientY - sy) } });
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  };
+  togglePause() { if (this.state.paused) { this.t0 += performance.now() - this.pausedAt; this.setState({ paused: false }); } else { this.pausedAt = performance.now(); this.setState({ paused: true }); } }
+  fitWord() {
+    if (this.perLine) return;
+    const n = this.wordRef && this.wordRef.current; if (!n) return;
+    const key = this.fitKey, MAX = 350;
+    let widest = 0; for (const line of n.children) { let w = 0; for (const c of line.children) { const cs = getComputedStyle(c); w += c.offsetWidth + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0); } widest = Math.max(widest, w); }
+    if (widest > MAX + 1) { const cur = this.fitMap[key] || 1; this.fitMap[key] = cur * MAX / widest; this.forceUpdate(); }
+  }
+  componentDidUpdate() { this.fitWord(); }
+  renderVals() {
+    const E = React.createElement, st = this.state, run = st.run, fx = st.fx || {};
+    const w = this.word(), tm = this.timing(), lyft = 30, djup = 300;
+    const kf = '@keyframes a1Fall{0%{transform:none;opacity:1}30%{transform:translateY(-' + lyft + 'px)}45%{opacity:1}100%{transform:translateY(' + djup + 'px);opacity:0}}';
+    if (this._kf !== kf) { let s = document.getElementById('a1FallKfF'); if (!s) { s = document.createElement('style'); s.id = 'a1FallKfF'; document.head.appendChild(s); } s.textContent = kf; this._kf = kf; }
+    const fade = (d) => 'aFade 400ms ease-out ' + d + 'ms both, aFade 400ms ease-out ' + (tm.fall + d - 320) + 'ms reverse forwards';
+    const symImg = E('img', { draggable: false, src: 'assets/techrabbit-logo.png', alt: 'TechRabbit', width: (this.state.logo ?? 52), height: (this.state.logo ?? 52), style: { display: 'block', width: (this.state.logo ?? 52), height: (this.state.logo ?? 52), objectFit: 'contain', mixBlendMode: 'multiply', marginBottom: 8, animation: fade(380) } });
+    const lp = st.logoPos || { x: 0, y: 0 };
+    const sym = E('div', { key: 's', title: 'Dra för att flytta logon', style: { position: 'relative', left: lp.x, top: lp.y, outline: st.paused ? '1.5px dashed #25D82F' : 'none', outlineOffset: 4, borderRadius: 6 } }, symImg);
+    const tp = st.trPos || { x: 0, y: 0 };
+    const tr = E('div', { key: 't', title: 'Dra för att flytta TechRabbit', style: { position: 'relative', left: tp.x, top: tp.y, userSelect: 'none', outline: st.paused ? '1.5px dashed #25D82F' : 'none', outlineOffset: 4, borderRadius: 4, fontSize: 18, fontWeight: 600, color: '#5F5F5F', animation: fade(320) } }, 'TechRabbit');
+    const spanAnim = (k) => {
+      const a = ['a1Rise 620ms cubic-bezier(.3,1.3,.5,1) ' + (k * 70) + 'ms both', 'a1Fall 700ms cubic-bezier(.45,0,.55,1) ' + (tm.fall + k * 70) + 'ms forwards'];
+      if (fx[4]) a.push('rnSheen 900ms ease-in-out ' + (tm.riseEnd + 170 + k * 90) + 'ms both');
+      if (fx[6]) a.push('rnBlurIn 620ms ease-out ' + (k * 70) + 'ms both', 'rnBlurOut 700ms ease-in ' + (tm.fall + k * 70) + 'ms forwards');
+      return a.join(', ');
+    };
+    const sheen = { backgroundImage: 'linear-gradient(105deg,#000 42%,#7A7A7A 50%,#000 58%)', backgroundSize: '320% 100%', backgroundPosition: '120% 0', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', WebkitTextFillColor: 'transparent' };
+    const perLine = st.app === 'remote' && w.lines.length === 2;
+    this.perLine = perLine;
+    let k = 0;
+    const lineEls = w.lines.map((ln, li) => {
+      const kids = ln.split('').map((ch, ci) => {
+        const kk = k++, amp = (w.greenAmp && ch === '&') || w.greenLine === li;
+        const look = amp ? { color: '#39E53A', textShadow: '0 0 14px rgba(57,229,58,.55)' } : (fx[4] ? sheen : {});
+        const kern = fx[2] && ci < ln.length - 1 ? (w.lines[0] === 'Calc' ? [-5, 1, -3][ci] : -2) : 0;
+        return E('span', { key: ci, style: Object.assign({ display: 'inline-block', marginRight: kern, animation: spanAnim(kk) }, look) },
+          fx[7] ? E('span', { style: Object.assign({ display: 'inline-block', transformOrigin: '50% 100%', animation: 'rnTiltIn 620ms cubic-bezier(.3,1.3,.5,1) ' + (kk * 70) + 'ms both, rnTiltOut 700ms ease-in ' + (tm.fall + kk * 70) + 'ms forwards' }, look) }, ch) : ch);
+      });
+      if (fx[9] && !w.greenAmp && w.greenLine === undefined && li === w.lines.length - 1) kids.push(E('span', { key: 'dot', style: { display: 'inline-block', alignSelf: 'flex-end', width: 16, height: 16, borderRadius: '50%', background: '#39E53A', boxShadow: '0 0 12px rgba(57,229,58,.7)', margin: '0 0 10px 8px', animation: 'rnDotIn 320ms cubic-bezier(.3,1.6,.5,1) ' + (tm.riseEnd + 30) + 'ms both, rnOut 200ms ease ' + (tm.fall + (tm.n - 1) * 70) + 'ms forwards' } }));
+      const lfs = perLine ? (li === 0 ? (st.aiSize ?? 110) : (st.remSize ?? 96)) : undefined;
+      return E('div', { key: 'l' + li, style: lfs ? { display: 'flex', fontSize: lfs } : { display: 'flex' } }, kids);
+    });
+    const fs = fx[1] ? Math.round(w.fs * 1.07) : w.fs;
+    const FONTS = { Archivo: { ls: -.04 }, 'Inter Tight': { ls: -.05 }, Unbounded: { ls: -.06, scale: .78 }, Syne: { ls: -.03 }, 'Space Grotesk': { ls: -.05 }, Sora: { ls: -.05, scale: .9 }, 'Bricolage Grotesque': { ls: -.04 } };
+    const fdef = FONTS[st.font] || FONTS.Archivo;
+    this.fitKey = [st.app, st.ttForm, st.font, st.wt, !!fx[1], !!fx[2], !!fx[9]].join('|');
+    this.fitMap = this.fitMap || {};
+    const cStyle = { fontFamily: "'" + st.font + "',Archivo,system-ui,sans-serif", fontSize: Math.round(fs * (fdef.scale || 1) * (this.fitMap[this.fitKey] || 1)), lineHeight: .9, fontWeight: Math.min(900, st.wt + (fx[1] ? 100 : 0)), letterSpacing: (fdef.ls - (fx[1] ? .02 : 0)) + 'em', display: 'flex', flexDirection: 'column', transformOrigin: '0 100%' };
+    if (fx[3]) cStyle.filter = 'drop-shadow(0 16px 18px rgba(0,0,0,.16)) drop-shadow(0 3px 4px rgba(0,0,0,.10))';
+    if (fx[5]) cStyle.WebkitBoxReflect = 'below 4px linear-gradient(transparent 58%, rgba(0,0,0,.16))';
+    if (fx[8]) cStyle.animation = 'rnBump 280ms cubic-bezier(.3,1.6,.5,1) ' + (tm.riseEnd - 10) + 'ms both';
+    this.wordRef = this.wordRef || React.createRef();
+    const calc = E('div', { key: 'c', ref: this.wordRef, style: cStyle }, lineEls);
+    const el = E('div', { key: 'r' + run, style: { position: 'absolute', left: 0, top: 0, width: 390, height: 844 } },
+      E('div', { style: { position: 'absolute', left: 32, bottom: 150, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 } }, st.hideTr ? [sym, calc] : [sym, tr, calc]));
+
+    const visaBg = true, o = this.outro(), T = tm.T, d = this.def();
+    const past = (performance.now() - (this.t0 || performance.now())) > T;
+    const allGreen = o === 2 && past, zero = o === 6 && past;
+    const freeTop = 844 - 150 - w.lines.length * fs * .9 - 92 - 24;
+    const layerAnim = { 1: 'rnOut 600ms ease ' + T + 'ms forwards', 2: 'rnOut 300ms ease ' + (T + 300) + 'ms forwards', 6: 'rnOut 300ms ease ' + (T + 400) + 'ms forwards', 8: 'rnOut 250ms ease ' + (T + 120) + 'ms forwards' }[o] || 'none';
+    const slotOut = (s, i) => {
+      if (o === 3) return { '--ly': Math.round(lyft * .6) + 'px', '--dj': djup + 'px', animation: 'rnO3 700ms cubic-bezier(.45,0,.55,1) ' + (T + (i * 37) % 300) + 'ms forwards' };
+      if (o === 4) return { animation: 'rnOut 300ms ease ' + Math.round(T + Math.hypot(s.x - 195, s.y - 422) * 1.1) + 'ms forwards' };
+      if (o === 7) return { '--tx': (195 - s.x) + 'px', '--ty': (422 - s.y) + 'px', animation: 'rnO7 550ms cubic-bezier(.5,0,.75,0) ' + (T + (i * 23) % 150) + 'ms forwards' };
+      if (o === 9) return { animation: 'rnO9 ' + (500 + (i * 53) % 350) + 'ms cubic-bezier(.4,0,.6,1) ' + (T + (i * 41) % 250) + 'ms forwards' };
+      if (o === 10) return { animation: s.green ? 'rnOut 400ms ease ' + (T + 500) + 'ms forwards' : 'rnOut 300ms ease ' + T + 'ms forwards' };
+      return {};
+    };
+    const layer = E('div', { key: 'bg' + run + st.app + st.bgv[st.app], 'data-rn-bg': '', 'aria-hidden': 'true', style: { position: 'absolute', inset: 0, pointerEvents: 'none', animation: layerAnim } }, this.slots.map((s, i) => {
+      if (s.x < 310 && s.y > freeTop && s.y < 724) return null;
+      const g = s.green || allGreen, mo = this.motion[i];
+      const draw = (v) => zero ? this.g7('0') : d.draw(v);
+      return E('div', { key: 'p' + i, style: { position: 'absolute', left: s.x - 14, top: s.y - 20, animation: 'rnFloat ' + mo.dur.toFixed(2) + 's ease-in-out ' + mo.del.toFixed(2) + 's infinite alternate' } },
+        E('div', { style: { '--dx': mo.dx + 'px', position: 'relative', animation: 'rnDrift ' + mo.xdur.toFixed(2) + 's ease-in-out ' + mo.xdel.toFixed(2) + 's infinite alternate' } },
+          E('div', { style: Object.assign({ position: 'relative' }, slotOut(s, i)) },
+            g && !zero ? E('div', { key: 'gh', style: { position: 'absolute', left: 12, top: 0, color: '#39E53A', opacity: .22, filter: 'blur(.6px)' } }, d.draw(s.prev)) : null,
+            E('div', { key: 'v' + s.n + (zero ? 'z' : ''), style: { position: 'relative', color: g ? '#39E53A' : '#E2E2E2', opacity: g ? .9 : 1, filter: g ? 'drop-shadow(0 0 5px rgba(57,229,58,.55))' : 'none', transition: 'color 200ms ease, filter 200ms ease', animation: 'rnRoll 240ms cubic-bezier(.3,.7,.3,1) both' } }, draw(s.v)))));
+    }));
+    const ov = [];
+    if (o === 5) ov.push(E('div', { key: 'o5' + run, style: { position: 'absolute', inset: 0, background: '#FAFAFA', transform: 'translateY(100%)', animation: 'rnO5 600ms cubic-bezier(.65,0,.35,1) ' + T + 'ms forwards' } }));
+    if (o === 7) ov.push(E('div', { key: 'o7' + run, style: { position: 'absolute', left: 188, top: 415, width: 14, height: 14, borderRadius: '50%', background: '#39E53A', boxShadow: '0 0 14px rgba(57,229,58,.7)', animation: 'rnO7d 600ms ease ' + (T + 380) + 'ms both' } }));
+    if (o === 8) ov.push(E('div', { key: 'o8' + run, style: { position: 'absolute', inset: 0, background: '#39E53A', animation: 'rnO8 500ms ease ' + T + 'ms both' } }));
+    const bg = visaBg ? [layer, E('div', { key: 'ov', 'aria-hidden': 'true', style: { position: 'absolute', inset: 0, pointerEvents: 'none' } }, ov)] : null;
+
+    const on = (b) => ({ bg: b ? '#111' : 'transparent', fg: b ? '#fff' : '#111' });
+    const APPS = [['tt', 'Tap&Talk'], ['chat', 'Chat'], ['remote', 'AI-Remote'], ['calc', 'Calc (låst)']];
+    const apps = APPS.map(([key, namn]) => Object.assign({ namn, pick: () => this.go({ app: key }) }, on(st.app === key)));
+    const defs = this.DEFS()[st.app];
+    const bgList = Object.keys(defs).map(key => Object.assign({ k: key, namn: defs[key].namn, pick: () => this.go({ bgv: Object.assign({}, st.bgv, { [st.app]: key }) }) }, on(st.bgv[st.app] === key)));
+    const TTF = ['Två rader: Tap& / Talk', 'En rad, mindre (72 pt)', 'Två rader med grönt &, ingen punkt'];
+    const ttForms = TTF.map((namn, i) => Object.assign({ k: String(i + 1), namn, pick: () => this.go({ ttForm: i + 1 }) }, on(st.ttForm === i + 1)));
+    const FX = ['Tajtare och tyngre', 'Optisk kerning', 'Mjuk svävskugga', 'Glansdrag', 'Spegling', 'Oskärpa i fart', 'Lätt lutning', 'Landningsstöt', 'Grön punkt'];
+    const fxList = FX.map((namn, i) => Object.assign({ nr: String(i + 1), namn, pick: () => this.go({ fx: Object.assign({}, fx, { [i + 1]: !fx[i + 1] }) }) }, on(!!fx[i + 1])));
+    const OUT = [['Tonas bort', 'Bakgrunden tonas ut till en tom, ljus skärm.'], ['Allt grönt och slocknar', 'Alla tecken tänds grönt och slocknar.'], ['Faller efter ordet', 'Tecknen lyfter och faller i olika takt, som bokstäverna.'], ['Rullningen stannar', 'Shufflen stannar, tecknen tonas bort från mitten och utåt.'], ['Svep uppåt', 'En ljus yta sveper upp nerifrån.'], ['Nollställs', 'Alla tecken blir 0 och slocknar.'], ['Ihopdragning', 'Tecknen dras till en grön punkt i mitten.'], ['Grön blixt', 'En kort, svag grön ton lyser upp och tonas ut.'], ['Uppåt och bort', 'Tecknen glider uppåt och tonas ut.'], ['Glöden lever kvar', 'Grå tecken tonas först, gröna lyser kvar en stund.']];
+    const outros = OUT.map((x, i) => Object.assign({ nr: String(i + 1), pick: () => this.go({ outro: i + 1 }) }, on(o === i + 1)));
+    const fonts = Object.keys(FONTS).map(f => Object.assign({ namn: f, ff: "'" + f + "',sans-serif", pick: () => this.go({ font: f }) }, on(st.font === f)));
+    const weights = [300, 400, 500, 600, 700, 800, 900].map(wt => Object.assign({ namn: String(wt), wt: String(wt), ff: "'" + st.font + "',sans-serif", pick: () => this.go({ wt }) }, on(st.wt === wt)));
+    const pd = 900, th = (18) * Math.PI / 180;
+    const persp = pd + 'px', tilt = 'rotateY(' + (18) + 'deg)';
+    const fill = (1 + 390 * Math.sin(th) / pd) / Math.cos(th);
+    const zoom = 'scale(' + fill.toFixed(4) + ')';
+    const logoVal = this.state.logo ?? 52;
+    const lpv = st.logoPos || { x: 0, y: 0 };
+    const RF = ['Två rader: AI / Remote', 'Två rader med grönt AI, ingen punkt', 'En rad, mindre (64 pt)'];
+    const rForms = RF.map((namn, i) => Object.assign({ k: String(i + 1), namn, pick: () => this.go({ rForm: i + 1 }) }, on((st.rForm || 2) === i + 1)));
+    const twoLine = st.app === 'remote' && (st.rForm || 2) !== 3;
+    const tpv = st.trPos || { x: 0, y: 0 };
+    return { trX: String(tpv.x), trY: String(tpv.y), resetTrPos: () => this.setState({ trPos: { x: 0, y: 0 } }), twoLine, aiSize: String(st.aiSize ?? 110), remSize: String(st.remSize ?? 96), setAi: (e) => this.setState({ aiSize: +e.target.value }), setRem: (e) => this.setState({ remSize: +e.target.value }), isRemote: st.app === 'remote', rForms, toggleTr: () => this.go({ hideTr: !st.hideTr }), trLabel: st.hideTr ? "Visa TechRabbit" : "Dölj TechRabbit", trBg: st.hideTr ? "#111" : "transparent", trFg: st.hideTr ? "#fff" : "#111", pausedAttr: st.paused ? "1" : "0", pausLabel: st.paused ? "Fortsätt" : "Pausa", pausa: () => this.togglePause(), logoX: String(lpv.x), logoY: String(lpv.y), resetLogo: () => this.setState({ logoPos: { x: 0, y: 0 } }), logoVal, setLogo: (e) => this.setState({ logo: +e.target.value }), bg, el, persp, tilt, zoom, apps, bgList, fonts, weights, ttForms, isTT: st.app === 'tt', fxList, outros, appNamn: APPS.find(a => a[0] === st.app)[1], outroNamn: o + ' ' + OUT[o - 1][0], outroText: OUT[o - 1][1], spela: () => this.spela() };
+  }
+}
+</script>
+</body>
+</html>
